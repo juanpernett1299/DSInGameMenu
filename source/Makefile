@@ -12,9 +12,12 @@ all: loader7 loader9
 libraries:
 	$(MAKE) -C libs/libtwl
 
+# DSInGameMenu: the resident part includes the arm9 side of the save states, and their arm7 part is a blob for the
+# arm7 (ARMv4T, without blx).
 blobs:
 	$(MAKE) -f Makefile.blob NAME=cheatMenu SOURCEDIR=menu
-	$(MAKE) -f Makefile.blob NAME=resident SOURCEDIR=resident
+	$(MAKE) -f Makefile.blob NAME=resident SOURCEDIR=resident EXTRADIR=savestates/resident
+	$(MAKE) -f Makefile.blob NAME=resident7 SOURCEDIR=savestates/resident7 BLOB_CPU=arm7tdmi BLOB_ARCH=-marm BLOB_BLX=
 	$(MAKE) -f Makefile.installer
 
 loader7: libraries blobs
@@ -28,6 +31,7 @@ clean:
 	$(MAKE) -f Makefile.arm7 clean
 	$(MAKE) -f Makefile.arm9 clean
 	$(MAKE) -f Makefile.blob NAME=cheatMenu SOURCEDIR=menu clean
-	$(MAKE) -f Makefile.blob NAME=resident SOURCEDIR=resident clean
+	$(MAKE) -f Makefile.blob NAME=resident SOURCEDIR=resident EXTRADIR=savestates/resident clean
+	$(MAKE) -f Makefile.blob NAME=resident7 SOURCEDIR=savestates/resident7 clean
 	$(MAKE) -f Makefile.installer clean
 	rm -rf build arm7/data arm9/data

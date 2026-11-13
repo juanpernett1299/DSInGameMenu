@@ -23,6 +23,9 @@ irqHandlerContinueAddress:
     .word 0                     // list
     .word 0                     // menuAddress
     .word 0                     // hotkey
+    // DSInGameMenu: saveStates (rts_resident_t), aligned to a cache line.
+    .balign 32, 0
+    .space 384
 
 // The installer replaces the first instructions of OS_IrqHandler with code that saves the access permissions of the
 // protection regions in r0 (data) and r1 (instructions), allows read/write access in every region and jumps here.
@@ -42,11 +45,18 @@ resident_irqHook:
     stmfd sp!, {r0-r12, lr}
     // resident_tick runs on the stack of the resident part, since the interrupt stack of the game is small.
     mov r4, sp
+    // DSInGameMenu: the irq stack pointer with the pushed registers is part of a save state.
+    str r4, resident_hookIrqSp
     ldr r0, stackTopOffset
 1:
     add sp, pc, r0
     blx resident_tick
     mov sp, r4
+    // DSInGameMenu: rts_resume (savestates/resident/saveStateAsm.s) continues here with the irq stack pointer of a
+    // loaded state.
+.global resident_hookEpilogue
+.hidden resident_hookEpilogue
+resident_hookEpilogue:
     ldmfd sp!, {r0-r12, lr}
     ldr r3, irqHandlerContinueAddress
     // From here on, the data access permissions of the game apply again. The instruction permissions stay open,
@@ -65,6 +75,12 @@ resident_irqHook:
 
 stackTopOffset:
     .word resident_stackTop - (1b + 8)
+
+// DSInGameMenu: the irq stack pointer of the last hook, see resident_irqHook.
+.global resident_hookIrqSp
+.hidden resident_hookIrqSp
+resident_hookIrqSp:
+    .word 0
 
 .text
 .arm
@@ -99,7 +115,8 @@ resident_swapWord:
 
 .section ".bss.resident_stack", "aw", %nobits
 .balign 8
-    .space 512
+    // DSInGameMenu: 1 KB instead of 512 bytes, for the save states.
+    .space 1024
 resident_stackTop:
 
 .end

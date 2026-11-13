@@ -32,16 +32,26 @@ ELF			:= $(BUILDDIR)/$(NAME).elf
 BIN			:= arm7/data/$(NAME).bin
 LDSCRIPT	:= $(SOURCEDIR)/$(NAME).ld
 
+# DSInGameMenu: the .s and .c files of EXTRADIR are part of the blob as well, and the cpu and instruction set can be
+# changed: make -f Makefile.blob NAME=<name> SOURCEDIR=<directory> BLOB_CPU=arm7tdmi BLOB_ARCH=-marm BLOB_BLX=
+EXTRADIR	?=
+BLOB_CPU	?= arm946e-s+nofp
+BLOB_ARCH	?= -mthumb
+BLOB_BLX	?= ,--use-blx
+
 SOURCES		:= $(SOURCEDIR)/entry.s $(SOURCEDIR)/$(NAME).c
-OBJS		:= $(patsubst $(SOURCEDIR)/%,$(BUILDDIR)/%.o,$(SOURCES))
+ifneq ($(EXTRADIR),)
+SOURCES		+= $(wildcard $(EXTRADIR)/*.s $(EXTRADIR)/*.c)
+endif
+OBJS		:= $(addprefix $(BUILDDIR)/,$(addsuffix .o,$(notdir $(SOURCES))))
 DEPS		:= $(OBJS:.o=.d)
 
-CFLAGS		:= -mthumb -mthumb-interwork -Os -mcpu=arm946e-s+nofp -Wall -std=gnu17 \
+CFLAGS		:= $(BLOB_ARCH) -mthumb-interwork -Os -mcpu=$(BLOB_CPU) -Wall -std=gnu17 \
 			   -fPIE -fvisibility=hidden -ffreestanding -fno-builtin -fno-jump-tables \
 			   -fno-common -fno-exceptions -fno-asynchronous-unwind-tables \
 			   -ffunction-sections -fdata-sections -Icommon -I$(BLOCKSDS)/libs/libnds/include
-LDFLAGS		:= -mcpu=arm946e-s+nofp -nostdlib -nostartfiles -static \
-			   -Wl,--gc-sections,--emit-relocs,--use-blx,--no-warn-rwx-segments \
+LDFLAGS		:= -mcpu=$(BLOB_CPU) -nostdlib -nostartfiles -static \
+			   -Wl,--gc-sections,--emit-relocs$(BLOB_BLX),--no-warn-rwx-segments \
 			   -T $(LDSCRIPT)
 
 V := @
@@ -82,6 +92,18 @@ $(BUILDDIR)/%.c.o: $(SOURCEDIR)/%.c
 	@echo "  CC      $<"
 	@mkdir -p $(@D)
 	$(V)$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+ifneq ($(EXTRADIR),)
+$(BUILDDIR)/%.s.o: $(EXTRADIR)/%.s
+	@echo "  AS      $<"
+	@mkdir -p $(@D)
+	$(V)$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILDDIR)/%.c.o: $(EXTRADIR)/%.c
+	@echo "  CC      $<"
+	@mkdir -p $(@D)
+	$(V)$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
+endif
 
 clean:
 	$(V)rm -rf $(BUILDDIR) $(BIN)

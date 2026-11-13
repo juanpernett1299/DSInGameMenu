@@ -13,12 +13,14 @@
 #include "GameScanner.h"
 #include "ndsHeader.h"
 #include "dldiHeader.h"
+#include "../savestates/installer/saveStatesInstall.h" // DSInGameMenu
 
 // Defined in entry.s.
 extern "C" parasite_installer_header_t installer_header;
 extern "C" void installer_flush();
 
-static_assert(sizeof(cheat_menu_resident_t) == 108, "Must match the header in resident/entry.s");
+// DSInGameMenu: 512 with the save states (rts_resident_t at 128).
+static_assert(sizeof(cheat_menu_resident_t) == 512, "Must match the header in resident/entry.s");
 static_assert(sizeof(parasite_installer_header_t) == 16, "Must match the header in installer/entry.s");
 
 /// @brief Adds delta to every word in [begin, end) that points into [oldStart, oldEnd).
@@ -181,6 +183,7 @@ extern "C" void installer_run()
     resident->menuAddress = menuAddress;
     resident->irqHandlerContinueAddress = irqHandlerAddress + continueWords * 4;
     resident->cardLockAddress = params->sdkVersion >= 0x05000000 ? 0x02FFFFE0 : 0x027FFFE0;
+    saveStates_install(resident, list, toGameAddress(resident), installer_flush); // DSInGameMenu
 
     // The game protects the arm7 memory from the arm9 (a protection region without access). The first words of
     // OS_IrqHandler are therefore replaced by code that saves the access permissions, allows read/write access in

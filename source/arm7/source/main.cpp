@@ -22,6 +22,7 @@
 #include "ndsHeader.h"
 #include "cheatMenu_bin.h"
 #include "resident_bin.h"
+#include "../../savestates/parasite/saveStatesParasite.h" // DSInGameMenu
 
 /// @brief Address in arm7 WRAM of the stub that hands over to the real Pico Loader (handoff.s).
 #define HANDOFF_STUB_ADDRESS    0x0380F000
@@ -367,7 +368,9 @@ static cheat_menu_list_header_t* buildCheatList(const parasite_mailbox_t* box, u
     auto blob = (const cheat_menu_resident_t*)resident_bin;
     u32 residentOffset = align32(sizeof(cheat_menu_list_header_t) + activeCheatsSize);
     u32 dldiOffset = align32(blob->totalSize);
-    u32 residentSize = dldiOffset + align32(driverSize);
+    // DSInGameMenu: the arm7 part of the save states follows the DLDI driver.
+    u32 arm7Offset = dldiOffset + align32(driverSize);
+    u32 residentSize = arm7Offset + saveStates_getArm7PartSize();
     u32 length = residentOffset + residentSize;
     auto list = (cheat_menu_list_header_t*)reserve(length);
     if (!list)
@@ -376,11 +379,15 @@ static cheat_menu_list_header_t* buildCheatList(const parasite_mailbox_t* box, u
     list->length = length;
     list->numberOfCheats = 1;
     list->markerLength = sizeof(list->marker);
-    const u32 marker[8] =
+    // DSInGameMenu: the C2 code at the end returns at once ("bx lr") until the installer makes it call the arm7 part of
+    // the save states: the arm7 cheat engine may already run it before.
+    const u32 marker[12] =
     {
         CHEAT_MENU_MARKER_OPCODE, CHEAT_MENU_LIST_MAGIC0, CHEAT_MENU_MARKER_OPCODE, CHEAT_MENU_LIST_MAGIC1,
-        CHEAT_MENU_MARKER_OPCODE, residentOffset, CHEAT_MENU_MARKER_OPCODE, residentSize
+        CHEAT_MENU_MARKER_OPCODE, residentOffset, CHEAT_MENU_MARKER_OPCODE, residentSize,
+        RTS_MARKER_C2_OPCODE, RTS_MARKER_C2_LENGTH, RTS_ARM_BX_LR, RTS_ARM_NOP
     };
+    static_assert(sizeof(marker) == sizeof(list->marker));
     memcpy(list->marker, marker, sizeof(marker));
     if (launcherCheats)
     {
@@ -394,6 +401,7 @@ static cheat_menu_list_header_t* buildCheatList(const parasite_mailbox_t* box, u
     header->imageSectors = imageSize / CHEAT_MENU_SECTOR_SIZE;
     header->hotkey = box->hotkey;
     memcpy(resident + dldiOffset, driver, driverSize);
+    saveStates_addArm7Part(resident, arm7Offset); // DSInGameMenu
     return list;
 }
 
@@ -449,8 +457,8 @@ static u32 prepareCheatMenu(parasite_mailbox_t* box, const u8* romHeader)
     CheatDatabase database;
     auto launcherCheats = (const pload_cheats_t*)box->launcherCheats;
     database.Load(romHeader, launcherCheats, PARASITE_MAX_ACTIVE_CHEATS_SIZE);
-    if (!database.HasCheats())
-        return fileExists(PARASITE_USRCHEAT_PATH) ? PARASITE_ERROR_GAME_NOT_FOUND : PARASITE_ERROR_NO_USRCHEAT;
+    // DSInGameMenu: the resident part also does the save states, so it is installed for games without cheats as well.
+    // The menu then shows that the game is not in usrcheat.dat.
 
     // The launcher cheats that are not in the database are stored in the menu image, preprocessed like Pico Loader
     // does, so that the menu can copy them to the cheat list as they are.
@@ -479,6 +487,8 @@ static u32 prepareCheatMenu(parasite_mailbox_t* box, const u8* romHeader)
     auto resident = (cheat_menu_resident_t*)((u8*)list + list->marker[5]);
     if (!writeMenuFile(image, imageSize, resident))
         return PARASITE_ERROR_MENU_FILE;
+    // DSInGameMenu
+    saveStates_prepareFile(resident, gLoaderHeader.loadParams.romPath, sizeof(gLoaderHeader.loadParams.romPath));
     box->cheatList = list;
     box->cheatCount = database.GetCheatCount();
     return PARASITE_ERROR_NONE;

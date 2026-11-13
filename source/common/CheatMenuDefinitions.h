@@ -1,5 +1,9 @@
 #pragma once
 
+// DSInGameMenu: the save states extend the cheat list and the header of the resident part, see
+// savestates/common/SaveStates.h.
+#include "../savestates/common/SaveStates.h"
+
 // Interface between the parasite, the installer, the resident part and the in-game cheat menu.
 //
 // The cheat list that the parasite passes to the real Pico Loader contains the enabled cheats and the resident part
@@ -60,8 +64,9 @@ typedef struct
     u32 markerLength;
 
     /// @brief The marker cheat: D2000000 MAGIC0, D2000000 MAGIC1, D2000000 residentOffset, D2000000 residentSize.
-    ///        residentOffset is relative to the start of the list.
-    u32 marker[8];
+    ///        residentOffset is relative to the start of the list. DSInGameMenu: then C2000000 00000008 and 8 bytes of
+    ///        ARM code that call the arm7 part of the save states (see RTS_MARKER_C2_OPCODE).
+    u32 marker[12];
 } cheat_menu_list_header_t;
 
 /// @brief Header at the start of the resident part. The resident part is position independent.
@@ -102,6 +107,9 @@ typedef struct
 
     /// @brief KEYINPUT bits of the combination that opens the menu (set by the parasite).
     u32 hotkey;
+
+    /// @brief DSInGameMenu: the save states, at the next cache line (see rts_resident_t).
+    rts_resident_t saveStates;
 } cheat_menu_resident_t;
 
 /// @brief Header at the start of the menu image. The menu code is position independent.

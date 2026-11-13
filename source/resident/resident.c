@@ -10,10 +10,13 @@
 //   4. runs the menu, which returns the new number of cheats;
 //   5. restores the game's code and lets the cheat engine continue with the new cheat list.
 // The game is paused the whole time, since the menu runs inside its interrupt handler.
+//
+// DSInGameMenu: the save states (savestates/resident/saveState.c) run from resident_tick and around the menu.
 
 #include <nds/ndstypes.h>
 #include "cheatMenuFile.h"
 #include "cheatMenuHotkey.h"
+#include "../savestates/resident/saveState.h"
 
 #define REG_VCOUNT              (*(vu16*)0x04000006)
 #define REG_KEYINPUT            (*(vu16*)0x04000130)
@@ -47,7 +50,7 @@ void resident_tick(void);
 
 static u32 sPreviousKeys;
 static u32 sOpenFrames;
-static bool sDldiStarted;
+bool sDldiStarted; // DSInGameMenu: shared with the save states
 static u16 sSavedExmemcnt;
 
 static void waitVBlank(void)
@@ -58,7 +61,7 @@ static void waitVBlank(void)
 
 /// @brief Takes the SDK card lock (an OSLockWord) the same way as OS_TryLockByWord, and gives the arm9 access to the
 ///        DS card slot. Returns false if the game holds the lock.
-static bool tryLockCard(void)
+bool tryLockCard(void) // DSInGameMenu: also used by the save states
 {
     vu32* lockWord = (vu32*)resident_header.cardLockAddress;
     if (resident_swapWord(1, lockWord) != 0)
@@ -71,7 +74,7 @@ static bool tryLockCard(void)
 }
 
 /// @brief Releases the card lock taken by tryLockCard.
-static void unlockCard(void)
+void unlockCard(void) // DSInGameMenu: also used by the save states
 {
     vu32* lockWord = (vu32*)resident_header.cardLockAddress;
     ((vu16*)lockWord)[2] = 0;
@@ -86,13 +89,15 @@ static void openMenu(void)
     vu32* numberOfCheats = &resident->list->numberOfCheats;
     u32 cheats = *numberOfCheats;
     // The cheat engine reads the number of cheats once per vblank, so after the next vblank it no longer runs the
-    // cheats and the menu may rewrite them.
-    *numberOfCheats = 0;
+    // cheats and the menu may rewrite them. DSInGameMenu: only the marker cheat stays, which calls the arm7 part of the
+    // save states.
+    *numberOfCheats = RTS_PAUSED_CHEATS;
     const dldi_header_t* driver = (const dldi_header_t*)resident->dldiDriver;
     if (!sDldiStarted)
         sDldiStarted = ((dldi_startup_func_t)driver->startupFuncAddress)();
     waitVBlank();
     waitVBlank();
+    bool arm7Paused = saveStates_beforeMenu(); // DSInGameMenu
 
     u8* menu = (u8*)resident->menuAddress;
     u32 sectors = resident->imageSectors;
@@ -114,6 +119,7 @@ static void openMenu(void)
         resident_flushCaches(menu, size);
     }
     *numberOfCheats = cheats;
+    saveStates_afterMenu(arm7Paused); // DSInGameMenu
 }
 
 /// @brief Called by resident_irqHook on every interrupt, before the game's handler runs.
@@ -125,7 +131,11 @@ void resident_tick(void)
     u32 hotkey = resident_header.hotkey;
     if ((keys & hotkey) == hotkey && (sPreviousKeys & hotkey) != hotkey)
         sOpenFrames = CARD_LOCK_RETRY_FRAMES;
+    // DSInGameMenu: a pending save or load comes first.
+    u32 previousKeys = sPreviousKeys;
     sPreviousKeys = keys;
+    if (saveStates_tick(keys, previousKeys))
+        return;
     if (sOpenFrames == 0)
         return;
     sOpenFrames--;

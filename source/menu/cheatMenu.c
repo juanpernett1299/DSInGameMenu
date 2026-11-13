@@ -20,6 +20,9 @@
 // cell is an 8x8 sprite with a glyph of the font. Since 128 sprites are not enough for a screen of text, the rows
 // between the header and the status row are drawn with two sets of 32 sprites that are rewritten while the screen is
 // displayed: each row is written as soon as the row that used the same set before it has been displayed.
+//
+// DSInGameMenu: the menu has a second page, Save States (savestates/menu/statesPage.c, included at the end of this
+// file), which the functions marked DSInGameMenu call.
 
 #include <stddef.h>
 #include <nds/ndstypes.h>
@@ -56,7 +59,7 @@
 
 #define DISPCNT_FORCED_BLANK    (1 << 7)
 // Normal display mode, sprites on, 1D sprite tile mapping with a 32 byte boundary, OAM accessible during hblank.
-#define DISPCNT_MENU            ((1 << 23) | (1 << 16) | (1 << 12) | (1 << 4))
+#define DISPCNT_MENU            ((1 << 23) | (1 << 16) | (1 << 12) | (1 << 4) | STATES_PAGE_DISPCNT) // DSInGameMenu
 
 #define OBJ_DISABLED            (1 << 9)
 #define OBJ_WIDE                (1 << 14) // attribute 0 shape and attribute 1 size of a 32x8 sprite
@@ -267,6 +270,8 @@ static u32 sMessageTimer;
 // Set when the database cannot be read; the main loop reports it.
 static bool sDatabaseError;
 
+#include "../savestates/menu/statesPage.h" // DSInGameMenu
+
 static u8 sSectorCache[SECTOR_CACHE_SIZE][SECTOR_SIZE] __attribute__((aligned(32)));
 static u32 sSectorCacheTags[SECTOR_CACHE_SIZE]; // block sector + 1, or 0 if the slot is empty
 static u32 sSectorCacheNext;
@@ -283,7 +288,7 @@ static struct
     u8 vramCntI;
     u16 objPalette[PALETTE_COUNT]; // color 1 of each palette
     u16 oam[OAM_ENTRY_COUNT][3]; // attributes 0-2; attribute 3 is not changed
-    u32 tileVram[TILE_VRAM_SIZE / 4];
+    u32 tileVram[STATES_PAGE_SAVED_VRAM_SIZE / 4]; // DSInGameMenu: the tiles and the thumbnail
 } sSaved;
 
 // ---- Utilities ----
@@ -722,6 +727,8 @@ static bool updateActiveCheats(void)
 
 static u32 getEntryCount(void)
 {
+    if (statesPage_isOpen()) // DSInGameMenu
+        return statesPage_getEntryCount();
     return sInFolder ? sFolderChildCount : sData->rootCount + sData->extraCheatCount;
 }
 
@@ -764,6 +771,11 @@ static u32 countEnabledInFolder(u32 folderItem, u32 childCount)
 
 static void loadRow(row_t* row, u32 entry)
 {
+    if (statesPage_isOpen()) // DSInGameMenu
+    {
+        statesPage_loadRow(row, entry);
+        return;
+    }
     row->item = getEntryItem(entry);
     row->enabledInFolder = 0;
     if (row->item >= sData->itemCount)
@@ -816,7 +828,11 @@ static void updateSelectedName(void)
     sSelectedNameCursor = sCursor + 1;
     resetMarquee();
     sSelectedName[0] = 0;
-    if (getEntryCount() != 0)
+    if (statesPage_isOpen()) // DSInGameMenu
+    {
+        statesPage_getSelectedName(sSelectedName, sizeof(sSelectedName));
+    }
+    else if (getEntryCount() != 0)
     {
         u32 item = getEntryItem(sCursor);
         if (item >= sData->itemCount)
@@ -1242,7 +1258,9 @@ static void composeHeader(char* chars, u8* palettes)
         titleEnd = TEXT_COLUMNS - length - 1;
         putString(chars, palettes, titleEnd + 1, position, length, PALETTE_GRAY);
     }
-    if (sInFolder)
+    if (statesPage_isOpen()) // DSInGameMenu
+        putString(chars, palettes, 1, "Save States", titleEnd - 1, PALETTE_YELLOW);
+    else if (sInFolder)
         putString(chars, palettes, 1, sFolderName, titleEnd - 1, PALETTE_CYAN);
     else
         putString(chars, palettes, 1, "Cheat Menu", titleEnd - 1, PALETTE_YELLOW);
@@ -1256,6 +1274,8 @@ static void composeStatus(char* chars, u8* palettes)
         putString(chars, palettes, 1, sMessage, TEXT_COLUMNS - 1, PALETTE_YELLOW);
         return;
     }
+    if (statesPage_composeStatus(chars, palettes)) // DSInGameMenu
+        return;
     static const char sSignature[] = "By Esentasse";
     putString(chars, palettes, TEXT_COLUMNS - (sizeof(sSignature) - 1), sSignature, sizeof(sSignature) - 1,
         PALETTE_SIGNATURE);
@@ -1275,7 +1295,9 @@ static u32 composeListRow(u32 entry, char* chars, u8* palettes)
         putString(chars, palettes, 0, ">", 1, PALETTE_YELLOW);
         name = &sSelectedName[sMarqueeOffset];
     }
-    if (row->type == ENTRY_FOLDER)
+    if (statesPage_isOpen()) // DSInGameMenu
+        statesPage_composeRow(row, name, nameLength, chars, palettes);
+    else if (row->type == ENTRY_FOLDER)
     {
         putString(chars, palettes, 1, "[+]", 3, row->enabledInFolder ? PALETTE_GREEN : PALETTE_GRAY);
         putString(chars, palettes, NAME_COLUMN, name, nameLength, PALETTE_CYAN);
@@ -1374,7 +1396,14 @@ static void drawScrollbar(void)
     bool visible = !sDescriptionOpen && hasScrollbar();
     OAM_SUB[THUMB_SPRITE * 4] = visible ? sThumbY | OBJ_TALL : OBJ_DISABLED;
     for (u32 i = 0; i < SCROLLBAR_TRACK_SPRITES; i++)
-        OAM_SUB[(TRACK_SPRITES + i) * 4] = visible ? (LIST_FIRST_ROW * 8 + i * 32) | OBJ_TALL : OBJ_DISABLED;
+    {
+        // DSInGameMenu: all attributes, since the Save States page uses the first sprite for its thumbnail.
+        vu16* track = &OAM_SUB[(TRACK_SPRITES + i) * 4];
+        track[0] = visible ? (LIST_FIRST_ROW * 8 + i * 32) | OBJ_TALL : OBJ_DISABLED;
+        track[1] = SCROLLBAR_X | OBJ_SIZE_8X32;
+        track[2] = TRACK_TILE | (PALETTE_SIGNATURE << 12);
+    }
+    statesPage_drawThumbnail(); // DSInGameMenu
 }
 
 // Waits until the given line is displayed, after the end of vblank.
@@ -1426,6 +1455,7 @@ static void drawFrame(void)
             drawListRow(entry, y, TEXT_SPRITES + set * TEXT_COLUMNS);
             set ^= 1;
         }
+        statesPage_drawPanel(&first, &set); // DSInGameMenu
     }
     waitForLine((STATUS_ROW - 1) * 8);
     drawTextRow(STATUS_ROW, FRONT_SPRITES);
@@ -1473,14 +1503,16 @@ static void saveSubEngineState(void)
             sSaved.oam[i][j] = OAM_SUB[i * 4 + j];
     }
     REG_VRAMCNT_I = VRAMCNT_LCDC;
-    copyWords(sSaved.tileVram, VRAM_LCDC_I, TILE_VRAM_SIZE);
+    copyWords(sSaved.tileVram, VRAM_LCDC_I, STATES_PAGE_SAVED_VRAM_SIZE); // DSInGameMenu
+    statesPage_saveSubEngine(); // DSInGameMenu
 }
 
 static void restoreSubEngineState(void)
 {
     REG_DISPCNT_SUB = DISPCNT_FORCED_BLANK;
     REG_VRAMCNT_I = VRAMCNT_LCDC;
-    copyWords(VRAM_LCDC_I, sSaved.tileVram, TILE_VRAM_SIZE);
+    copyWords(VRAM_LCDC_I, sSaved.tileVram, STATES_PAGE_SAVED_VRAM_SIZE); // DSInGameMenu
+    statesPage_restoreSubEngine(); // DSInGameMenu
     REG_VRAMCNT_I = sSaved.vramCntI;
     REG_VRAMCNT_D = sSaved.vramCntD;
     for (u32 i = 0; i < OAM_ENTRY_COUNT; i++)
@@ -1513,6 +1545,7 @@ static void setupSubEngine(void)
     for (u32 i = 0; i < PALETTE_COUNT; i++)
         PALETTE_OBJ_SUB[i * 16 + 1] = sPaletteColors[i];
     uploadTiles();
+    statesPage_setupSubEngine(); // DSInGameMenu
     hideSprites(0, OAM_ENTRY_COUNT);
     for (u32 i = 0; i < WIDE_SPRITES_PER_ROW; i++)
     {
@@ -1581,6 +1614,9 @@ static u32 getRepeatedDirections(u32 keys, u32 pressed)
 // Handles the keys in the list. Returns false when the menu is to be closed.
 static bool handleListKeys(u32 keys, u32 pressed)
 {
+    bool close;
+    if (statesPage_handleKeys(keys, pressed, &close)) // DSInGameMenu
+        return !close;
     if (pressed & KEY_SELECT)
     {
         openDescription();
@@ -1617,6 +1653,7 @@ static void finishMenu(void)
 {
     u32 rootCursor = sInFolder ? sRootCursor : sCursor;
     u32 rootTop = sInFolder ? sRootTop : sListTop;
+    statesPage_finish(&rootCursor, &rootTop); // DSInGameMenu
     bool moved = rootCursor != sData->rootCursor || rootTop != sData->rootTop;
     sData->rootCursor = rootCursor;
     sData->rootTop = rootTop;
@@ -1652,6 +1689,7 @@ static void runMenu(void)
     resetSelectionAnimation();
     if (sData->blockSize == 0)
         showMessage("Game not found in usrcheat.dat");
+    statesPage_open(); // DSInGameMenu
 
     u32 previousKeys = readKeys();
     while (true)
@@ -1661,6 +1699,7 @@ static void runMenu(void)
             updateRows();
             updateSelectedName();
         }
+        statesPage_update(); // DSInGameMenu
         if (sDatabaseError)
         {
             showMessage("Error reading usrcheat.dat");
@@ -1695,3 +1734,6 @@ u32 cheatmenu_main(cheat_menu_resident_t* resident, u32 numberOfCheats)
     runMenu();
     return sNumberOfCheats;
 }
+
+// DSInGameMenu: the Save States page.
+#include "../savestates/menu/statesPage.c"
