@@ -1,22 +1,46 @@
-# Pico Cheat Menu
+# DSInGameMenu
 
-An in-game cheat menu for [Pico Loader](https://github.com/LNH-team/pico-loader) on the DSpico.
+An in-game menu for [Pico Loader](https://github.com/LNH-team/pico-loader) on the DSpico, with **save states** and
+**cheats**. It pauses the game, so you can save the exact moment you are in, load it back later, or turn cheats on and
+off without restarting.
 
-Press **L + R + Down + Select** (the default combination, which can be changed on the status screen) while a game is
-running to open the menu. It lists every cheat of the game from `usrcheat.dat`, including folders and notes, and turns
-cheats on and off without restarting the game.
+DSInGameMenu is built on [Pico Cheat Menu](https://github.com/MattiaSt1/Pico-Cheat-Menu) by Esentasse, which provides
+the way the menu gets into the game and the whole cheat menu. See [Credits](#credits) for what comes from where.
 
 ## Features
 
-- All cheats of the game from `usrcheat.dat`, with their folders and notes. In folders where only one cheat can be
-  on, turning a cheat on turns the others off.
-- The cheats chosen in the launcher are on from the start. Launcher cheats that are not in the database are listed as
-  "Launcher cheat 1", "Launcher cheat 2" and so on.
-- Works with any fork of Pico Loader that accepts cheats from the launcher (API version 3). The menu is added while
-  the game starts: no ROM is patched and the loader does not need to be rebuilt.
-- The game is paused while the menu is open, and its graphics are restored when the menu closes.
+- **Save states** for games running in DS mode:
+  - 4 slots per game, each with the date and time of the save and a thumbnail of the screen.
+  - Both processors of the DS are saved: the game continues exactly where it was, with its music and sound effects.
+  - Quick save and load with button combinations, in the selected slot.
+  - Works in 3D games: a save waits for a moment when the 3D hardware is idle.
+- **Cheats**: every cheat of the game from `usrcheat.dat`, with folders and notes, as in Pico Cheat Menu.
+- No ROM is patched and Pico Loader does not need to be rebuilt.
 
 ## Controls
+
+| Buttons                       | Action                                                       |
+|-------------------------------|--------------------------------------------------------------|
+| **L + R + Down + Select**     | Open the menu (the combination can be changed, see below)    |
+| **L + R + Up + Select**       | Save to the selected slot                                    |
+| **L + R + Right + Select**    | Load the selected slot                                       |
+
+The game is paused while the menu is open. **L** and **R** switch between the two pages of the menu.
+
+### Save States page
+
+| Button       | Action                                                                  |
+|--------------|-------------------------------------------------------------------------|
+| Up / Down    | Select a slot                                                           |
+| Left / Right | Choose between **Save** and **Load** (shown at the bottom left)         |
+| A            | Save or load. Loading, or saving over a used slot, asks for a second A  |
+| B            | Close the menu                                                          |
+
+Each slot shows the date of its save and its number. The newest one is green and marked "last". Below the slots, the
+selected slot shows its thumbnail, the full date and how long ago it was saved. The selected slot is also the one that
+the quick save and load combinations use.
+
+### Cheats page
 
 | Button       | Action                                                                   |
 |--------------|--------------------------------------------------------------------------|
@@ -29,98 +53,119 @@ cheats on and off without restarting the game.
 
 The changes are applied when the menu is closed.
 
+### Colors while saving or loading
+
+While a state is saved or loaded, both screens show a color:
+
+| Color   | Meaning                                                                                   |
+|---------|-------------------------------------------------------------------------------------------|
+| Blue    | Saving or loading                                                                         |
+| Green   | Done                                                                                      |
+| Yellow  | Done without the sound side of the game (this game has no hook for it); after loading, the music may not continue |
+| Cyan    | Done without the sound side: it did not answer in time                                    |
+| Orange  | Done without the sound side: it could not be written                                      |
+| Magenta | Not saved: the game was busy drawing 3D for a whole second. Try again                     |
+| Red     | Failed: the slot is empty or from another version, the SD card failed, or the game runs in DSi mode |
+
+## Installation
+
+1. Copy the `_pico` folder from the build to the root of the SD card.
+2. Put your own Pico Loader binaries (`picoLoader7.bin` and `picoLoader9.bin`) in `_pico/loader/`.
+   The fork must support cheats passed by the launcher (API version 3).
+3. Put the other Pico Loader files (`aplist.bin`, `savelist.bin`, `patchlist.bin`) and, for cheats, your
+   `usrcheat.dat` in `_pico/`.
+
+The menu creates these files on the SD card:
+
+- `_pico/states/<name of the .nds>.rts`: the save states of each game, about 19 MB per game. It is created the first
+  time the game starts.
+- `_pico/cheatmenu.bin`: the menu and the game's code while the menu is open.
+- `_pico/cheatmenu-hotkey.bin`: the combination of the menu, when it is changed.
+
 ## Status screen
 
-Hold **Down** on the startup status screen to change the combination that opens the in-game menu. Startup pauses
-while the hotkey editor is open:
+While a game starts, the top screen shows the progress. Hold **Down** there to change the combination that opens the
+menu:
 
-1. Release all buttons, then press the buttons to include. Each press adds or removes a button; you can select them
-   individually or together, including **L + R + A + B**. Releasing them keeps the selection on screen.
+1. Release all buttons, then press the buttons to include. Each press adds or removes a button.
 2. Hold **Start alone for one second** to save. A short Start press adds or removes Start from the combination.
 3. After saving, press **A** to continue starting the game.
 
-To leave the editor without saving, hold **B alone for two seconds** and release it when the screen shows
-"Release B": the previous combination stays active and the game starts. After a save, this works like A.
+To leave without saving, hold **B alone for two seconds**. Hold **B alone for five seconds** to restore the default
+**L + R + Down + Select**. Supported buttons are A, B, L, R, Start, Select and the D-pad.
 
-Hold **B alone for five seconds** in the editor to save the default **L + R + Down + Select** combination and return
-to the main status screen. A countdown shows the remaining time; releasing B earlier (exiting after two seconds) or
-pressing another button interrupts the countdown. The game stays paused while the reset is saved and until B is
-released.
+To turn the menu off for all games, create an empty file named `parasite-transparent` in `_pico/`.
+`_picoboot.nds`, the boot file of the DSpico, always starts without the menu.
 
-Supported buttons are **A, B, L, R, Start, Select and the D-pad**. X, Y and touch are not supported.
-The combination is saved globally in `/_pico/cheatmenu-hotkey.bin` and takes effect for this game and future starts.
-The status screen shows the current combination. Deleting the settings file restores the default; missing or invalid
-settings also use the default. If saving fails, the editor reports it and keeps the previous combination active.
-The editor is available when the in-game cheat menu can be installed.
+## Limitations
 
-While a game starts, the top screen shows the progress: the SD card, the real Pico Loader and the cheat menu with the
-number of cheats of the game. If the cheat menu is not available, the screen tells why and the game starts without it:
+- Save states only work in DS mode. On a DSi, games with DSi features (for example Pokémon Black and White 2) start
+  in DSi mode, where the menu does not install.
+- The sound restarts from the beginning of each sound that was playing, since its position cannot be read.
+- Settings of the 3D hardware that cannot be read (toon table, fog, edge colors) are not saved. Games set them up
+  again, so loading a state in another scene may show wrong 3D colors until the scene changes.
+- A game that uses a timer with its own reload value may run that timer at a different speed after a load.
+- Games where Pico Loader has no hook for the cheat engine of the arm7 are saved without their sound side (yellow).
 
-| Message                                               | What to do                                                    |
-|-------------------------------------------------------|---------------------------------------------------------------|
-| Game not found in usrcheat.dat                        | The database has no cheats for this game.                     |
-| /_pico/usrcheat.dat not found                         | Put `usrcheat.dat` in `_pico/`.                               |
-| Game not supported by the menu                        | The game's code cannot be hooked (for example, homebrew).     |
-| Too many cheats for the menu                          | The cheats of the game do not fit in memory.                  |
-| Can't write /_pico/cheatmenu.bin                      | Free some space on the SD card, or delete the file to have it created again. |
-| This Pico Loader version is not supported by the menu | Use a fork of Pico Loader with API version 3 in `_pico/loader/`. |
-| Turned off by /_pico/parasite-transparent             | Delete that file to turn the menu back on.                    |
+## Tested games
 
-Messages in red mean that the game cannot start at all: the launcher passed no DLDI driver, the SD card cannot be
-read, or Pico Loader is missing from `_pico/loader/`.
+Tested on a DSi XL, in DS mode:
 
-`_picoboot.nds`, the boot file of the DSpico (usually Pico Launcher), is always started right away with the real
-Pico Loader, without the status screen and without the cheat menu.
-
-To turn the cheat menu off for all games, create an empty file named `parasite-transparent` in `_pico/`.
+| Game                                | Save | Load | Notes                                   |
+|-------------------------------------|------|------|-----------------------------------------|
+| Mario Kart DS                       | ✅   | ✅   | 3D; also between races and menus        |
+| Dragon Ball: Origins                | ✅   | ✅   | 3D                                      |
+| Dragon Ball: Origins 2              | ✅   | ✅   | 3D                                      |
+| Inazuma Eleven 3: The Ogre          | ✅   | ✅   | 3D                                      |
+| Digimon Story: Lost Evolution       | ✅   | ✅   | 2D                                      |
+| Pokémon White 2                     | ❌   | ❌   | Runs in DSi mode on a DSi               |
 
 ## Building
 
 Requirements: Windows, [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and Git.
 
 ```bash
-git clone --recursive https://github.com/MattiaSt1/Pico-Cheat-Menu.git
+git clone --recursive <url of this repository>
 ```
 
 Then run `Build.bat`. It builds everything inside a [BlocksDS](https://blocksds.github.io/docs/) container and leaves
 only the `_pico` folder next to the script.
 
-## Installation
-
-1. Copy the `_pico` folder to the root of the SD card.
-2. Put your own Pico Loader binaries (`picoLoader7.bin` and `picoLoader9.bin`) in `_pico/loader/`.
-   The fork must support cheats passed by the launcher (API version 3).
-3. Put the other Pico Loader files (`aplist.bin`, `savelist.bin`, `patchlist.bin`) and your `usrcheat.dat` in
-   `_pico/`.
-
 ## How it works
 
-The binaries in `_pico/` are a "parasite" that takes the place of Pico Loader. The launcher boots it as if it were
-Pico Loader; the parasite prepares the cheat menu and then boots the real Pico Loader from `_pico/loader/` with the
-same parameters.
+The binaries in `_pico/` are a "parasite" that takes the place of Pico Loader: the launcher boots it as if it were
+Pico Loader, and it prepares the menu and then boots the real Pico Loader from `_pico/loader/`. This mechanism, the
+resident part that stays in the game's memory, and the cheat menu come from Pico Cheat Menu; its README describes
+them in detail.
 
-1. **Parasite, arm7 part** (`source/arm7`): mounts the SD card, loads the real Pico Loader, indexes the game's cheats
-   in `usrcheat.dat`, writes the menu to `_pico/cheatmenu.bin` and builds the cheat list for Pico Loader. The list
-   holds the enabled cheats and the resident part of the menu.
-2. **Parasite, arm9 part** (`source/arm9`): shows the status screen, checks that the real Pico Loader can run the
-   menu and boots it, with the installer in place of the game's entry point.
-3. **Installer** (`source/installer`): runs right before the game starts. It finds the cheat list in the game's
-   memory and hooks the game's interrupt handler.
-4. **Resident part** (`source/resident`): stays in memory with the cheat list. When the button combination is
-   pressed, it swaps the menu from `_pico/cheatmenu.bin` into the memory of the game's code and back.
-5. **Cheat menu** (`source/menu`): reads the cheats from `usrcheat.dat` on the SD card while the game is paused and
-   writes the enabled cheats to the cheat list, which the cheat engine of Pico Loader runs.
+The save states are in `source/savestates`:
 
-The definitions shared by these parts are in `source/common`, mainly `ParasiteDefinitions.h` and
-`CheatMenuDefinitions.h`.
+| Folder       | Part                                                                                                  |
+|--------------|-------------------------------------------------------------------------------------------------------|
+| `common`     | The format of the state file and the data shared between the parts (`SaveStates.h`)                   |
+| `resident`   | The arm9 side, part of the resident part: saves and loads memory, VRAM, registers and the thumbnail   |
+| `resident7`  | The arm7 side: pauses the arm7 with its sound, saves and loads its memory, reads the clock            |
+| `menu`       | The Save States page of the menu                                                                      |
+| `parasite`   | Creates the state file of the game before it starts                                                   |
+| `installer`  | Connects the arm7 side to the cheat engine of Pico Loader                                             |
 
-## Credits and license
+The files of Pico Cheat Menu only call them at a few places, marked with `DSInGameMenu`.
 
-This project is based on [Pico Loader](https://github.com/LNH-team/pico-loader) by the LNH team and is an altered
-version of it. It is released under the zlib license, see [LICENSE.txt](LICENSE.txt).
-Third-party components and their licenses:
+## Credits
 
-- [libtwl](https://github.com/Gericom/libtwl) (submodule)
-- FatFs by ChaN
-- The font of the libnds console (zlib license)
-- TLSF, mini-printf and newlib, see [source/licenses](source/licenses)
+- **[Pico Cheat Menu](https://github.com/MattiaSt1/Pico-Cheat-Menu) by Esentasse**: the parasite that boots before
+  Pico Loader, the installer that hooks the game's interrupt handler, the resident part that stays in the game's
+  memory with its SD card access, the in-game menu with its drawing, and the cheat menu. DSInGameMenu is an altered
+  version of it.
+- **[Pico Loader](https://github.com/LNH-team/pico-loader) and the DSpico by the LNH team**: Pico Cheat Menu is based
+  on Pico Loader, and the arm7 side of the save states runs from its cheat engine.
+- **[libtwl](https://github.com/Gericom/libtwl)** (submodule), **FatFs** by ChaN, the font of the libnds console,
+  TLSF, mini-printf and newlib, see [source/licenses](source/licenses).
+- **[BlocksDS](https://blocksds.github.io/docs/)**: the toolchain, and libnds as a reference for the clock of the DS.
+- **Juan David Pernett**: the save states, their menu page, and the fixes for the boot on the DSi and for DS-only games
+  built with SDK 5.
+
+## License
+
+zlib license, see [LICENSE.txt](LICENSE.txt). The changes to the files of Pico Cheat Menu are marked with
+`DSInGameMenu`.

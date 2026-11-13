@@ -1,5 +1,5 @@
 @echo off
-rem Builds Pico Cheat Menu for the DSpico and puts the files for the sd card in "_pico" next to this script.
+rem Builds DSInGameMenu for the DSpico and puts the files for the sd card in "_pico" next to this script.
 rem Requires Git and Docker Desktop.
 setlocal
 rem Docker Desktop may not be on the PATH when it is installed for the current user only.
@@ -19,11 +19,11 @@ if not exist "%PROJECT%source\libs\libtwl\Makefile" (
     git -C "%PROJECT%." submodule update --init --recursive || goto :error
 )
 
-echo Preparing the Docker image pico-cheat-menu-build...
-docker build -q -t pico-cheat-menu-build "%PROJECT%docker" >nul || goto :error
+echo Preparing the Docker image dsingamemenu-build...
+docker build -q -t dsingamemenu-build "%PROJECT%docker" >nul || goto :error
 
-echo Building Pico Cheat Menu...
-docker run --rm -v "%PROJECT%:/work" -w /work/source pico-cheat-menu-build make -j%NUMBER_OF_PROCESSORS% PICO_PLATFORM=DSPICO || goto :error
+echo Building DSInGameMenu...
+docker run --rm -v "%PROJECT%:/work" -w /work/source dsingamemenu-build make -j%NUMBER_OF_PROCESSORS% PICO_PLATFORM=DSPICO || goto :error
 
 if exist "%OUTPUT%" rmdir /s /q "%OUTPUT%" || goto :error
 mkdir "%OUTPUT%\loader" || goto :error
@@ -32,7 +32,7 @@ copy /y "%PROJECT%source\picoLoader9_DSPICO.bin" "%OUTPUT%\picoLoader9.bin" >nul
 
 rem Remove all build intermediates, so that only "_pico" is left.
 echo Cleaning up...
-docker run --rm -v "%PROJECT%:/work" -w /work/source pico-cheat-menu-build make clean >nul || goto :error
+docker run --rm -v "%PROJECT%:/work" -w /work/source dsingamemenu-build make clean >nul || goto :error
 
 echo.
 echo Done. Copy "_pico" to the root of the SD card, then put your own Pico Loader

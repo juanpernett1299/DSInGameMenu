@@ -270,7 +270,7 @@ static void compose(const parasite_mailbox_t* box, u32 step, u32 error)
         return;
     }
     clearCells();
-    putText(1, TITLE_ROW, "Pico Cheat Menu", COLOR_YELLOW);
+    putText(1, TITLE_ROW, "DSInGameMenu", COLOR_YELLOW); // DSInGameMenu: the name of this project
     putGameName(((const pload_header7_t*)box->launcherHeader)->loadParams.romPath);
 
     // An error before the cheat menu step stops the parasite. The reason why the cheat menu is off is only shown once
