@@ -2,7 +2,8 @@
 //
 // It shows the game, the progress of the parasite and whether the cheat menu is available, so that the screen does not
 // stay blank while the arm7 part works. It is drawn into a bitmap in VRAM B, which the top screen shows in VRAM display
-// mode; the real Pico Loader clears VRAM B when it starts.
+// mode; the real Pico Loader clears VRAM B when it starts. The bottom screen shows the logo, a text background in
+// VRAM H, which the real Pico Loader also clears when it starts.
 //
 // DSInGameMenu: the screen is drawn like the in-game menu, in the style of Pico Launcher, with the colors of its theme
 // (which the arm7 part puts in the mailbox) and the Noto Sans fonts (savestates/common/gfx.h). When something changes,
@@ -16,6 +17,7 @@
 #include "../../include/picoLoader7.h"
 #include "../../savestates/common/SaveStates.h"
 #include "../../savestates/common/gfx.h"
+#include "../../savestates/common/logo.h"
 #include "ndsHeader.h"
 #include "statusScreen.h"
 #include "hotkeyEditor.h"
@@ -25,14 +27,18 @@
 #define REG_KEYINPUT            (*(vu16*)0x04000130)
 #define REG_MASTER_BRIGHT       (*(vu16*)0x0400006C)
 #define REG_VRAMCNT_B           (*(vu8*)0x04000241)
+#define REG_VRAMCNT_H           (*(vu8*)0x04000249)
 #define REG_POWCNT              (*(vu16*)0x04000304)
 #define REG_DISPCNT_SUB         (*(vu32*)0x04001000)
+#define REG_BG0CNT_SUB          (*(vu16*)0x04001008)
 #define REG_MASTER_BRIGHT_SUB   (*(vu16*)0x0400106C)
 #define PALETTE_BG_SUB          ((vu16*)0x05000400)
 
 #define VRAMCNT_B_LCDC          0x80
+#define VRAMCNT_H_SUB_BG        0x81
 #define DISPCNT_VRAM_B_DISPLAY  ((2 << 16) | (1 << 18)) // VRAM display mode, showing VRAM B
-#define DISPCNT_BACKDROP_ONLY   (1 << 16) // normal display mode without layers
+#define DISPCNT_NORMAL          (1 << 16) // normal display mode, no layers unless enabled
+#define DISPCNT_BG0             (1 << 8)
 #define POWCNT_LCD              (1 << 0)
 #define POWCNT_2D_MAIN          (1 << 1)
 #define POWCNT_2D_SUB           (1 << 9)
@@ -40,6 +46,15 @@
 
 // VRAM B in LCDC mode, a 256x192 bitmap with 16-bit pixels.
 #define FRAMEBUFFER             ((vu16*)0x06820000)
+
+// The logo of the bottom screen: a text background with 4-bit tiles in VRAM H (32 KB, mapped to the backgrounds of
+// the sub engine at 0x06200000). Tile 0 is empty, the logo uses the tiles after it, and the map is the last 2 KB.
+#define SUB_BG_VRAM             ((vu32*)0x06200000)
+#define LOGO_MAP_BASE           15
+#define LOGO_MAP                ((vu32*)(0x06200000 + LOGO_MAP_BASE * 0x800))
+#define LOGO_TILES_PER_ROW      (LOGO_TILES_SIZE / 8)
+#define LOGO_TILE_LEFT          ((GFX_WIDTH - LOGO_TILES_SIZE) / 16)
+#define LOGO_TILE_TOP           ((GFX_HEIGHT - LOGO_TILES_SIZE) / 16)
 
 #define STRIP_ROWS              16
 #define HEADER_HEIGHT           24
@@ -98,8 +113,9 @@ static void loadColors(const parasite_mailbox_t* box)
     bool theme = box->themeReady;
     for (u32 i = 0; i < COLOR_COUNT; i++)
         sColors[i] = (theme ? box->themeColors[i] : sDefaultColors[i]) | 0x8000;
-    // The bottom screen shows only the background.
-    PALETTE_BG_SUB[0] = color(RTS_MENU_COLOR_BACKGROUND);
+    // The bottom screen shows the logo in the primary color: palette entry i is the color of coverage i.
+    for (u32 i = 0; i < 16; i++)
+        PALETTE_BG_SUB[i] = gfx_blend(color(RTS_MENU_COLOR_BACKGROUND), color(RTS_MENU_COLOR_PRIMARY), i * 17);
     sColorsLoaded = true;
 }
 
@@ -123,9 +139,15 @@ static int drawKey(int x, int y, const char* key)
     return width;
 }
 
-static void drawHeader(const char* title, const char* chip, u16 chipFill, u16 chipText)
+static void drawHeader(const char* title, bool logo, const char* chip, u16 chipFill, u16 chipText)
 {
-    gfx_drawText(FONT_TITLE, 10, 4, title, color(RTS_MENU_COLOR_PRIMARY), 170);
+    int x = 10;
+    if (logo)
+    {
+        gfx_drawMask(x, 3, LOGO_18_SIZE, LOGO_18_SIZE, kLogo18, color(RTS_MENU_COLOR_PRIMARY));
+        x += LOGO_18_SIZE + 5;
+    }
+    gfx_drawText(FONT_TITLE, x, 4, title, color(RTS_MENU_COLOR_PRIMARY), 180 - x);
     if (chip)
         drawChip(GFX_WIDTH - 8, 6, chip, chipFill, chipText);
     gfx_fillRect(0, HEADER_HEIGHT, GFX_WIDTH, 1, color(RTS_MENU_COLOR_CARD));
@@ -226,7 +248,7 @@ static void drawHotkeyEditor()
         mini_snprintf(countdown, sizeof(countdown), "Reset in %u...", sEditor.ResetSeconds());
         countdownChip = countdown;
     }
-    drawHeader("Change menu hotkey", countdownChip, color(RTS_MENU_COLOR_ACCENT), color(RTS_MENU_COLOR_ON_ACCENT));
+    drawHeader("Change menu hotkey", false, countdownChip, color(RTS_MENU_COLOR_ACCENT), color(RTS_MENU_COLOR_ON_ACCENT));
 
     gfx_fillRoundRect(CARD_LEFT, GAME_TOP, CARD_WIDTH, 46, 10, color(RTS_MENU_COLOR_CARD));
     gfx_drawText(FONT_SMALL, TEXT_LEFT, GAME_TOP + 3, "New combination", color(RTS_MENU_COLOR_TEXT_VARIANT), 200);
@@ -356,7 +378,7 @@ static void drawStatus(const parasite_mailbox_t* box)
     // Decided like the real Pico Loader does (see saveStates_runsInDsiMode).
     bool dsiMode = box->gameDsiMode;
     bool done = step == PARASITE_STEP_DONE;
-    drawHeader("DSInGameMenu", done ? (dsiMode ? "DSi mode" : "DS mode") : nullptr, color(RTS_MENU_COLOR_SELECTED),
+    drawHeader("DSInGameMenu", true, done ? (dsiMode ? "DSi mode" : "DS mode") : nullptr, color(RTS_MENU_COLOR_SELECTED),
         color(RTS_MENU_COLOR_ON_SELECTED));
 
     // The game.
@@ -443,6 +465,33 @@ static void drawScreen(const parasite_mailbox_t* box)
     }
 }
 
+/// @brief Puts the logo on background 0 of the sub engine (the bottom screen), centered.
+static void showLogo()
+{
+    REG_VRAMCNT_H = VRAMCNT_H_SUB_BG;
+    // Tile 0 (8 words) is empty; the tiles of the logo follow.
+    for (u32 i = 0; i < 8; i++)
+        SUB_BG_VRAM[i] = 0;
+    for (u32 i = 0; i < sizeof(kLogoTiles) / 4; i++)
+        SUB_BG_VRAM[8 + i] = kLogoTiles[i];
+    // 32x32 map entries, two per word.
+    for (u32 row = 0; row < 32; row++)
+    {
+        for (u32 column = 0; column < 32; column += 2)
+        {
+            u32 entries[2];
+            for (u32 j = 0; j < 2; j++)
+            {
+                u32 x = column + j - LOGO_TILE_LEFT;
+                u32 y = row - LOGO_TILE_TOP;
+                entries[j] = x < LOGO_TILES_PER_ROW && y < LOGO_TILES_PER_ROW ? 1 + y * LOGO_TILES_PER_ROW + x : 0;
+            }
+            LOGO_MAP[(row * 32 + column) / 2] = entries[0] | (entries[1] << 16);
+        }
+    }
+    REG_BG0CNT_SUB = LOGO_MAP_BASE << 8;
+}
+
 void statusScreen_show()
 {
     if (sShown)
@@ -455,10 +504,12 @@ void statusScreen_show()
     sComposedStep = ~0u;
     REG_MASTER_BRIGHT = 0;
     REG_DISPCNT = DISPCNT_VRAM_B_DISPLAY;
-    // The bottom screen shows only the backdrop, black until the colors are there.
-    PALETTE_BG_SUB[0] = 0;
+    // The bottom screen shows the logo, black on black until the colors are there.
+    for (u32 i = 0; i < 16; i++)
+        PALETTE_BG_SUB[i] = 0;
+    showLogo();
     REG_MASTER_BRIGHT_SUB = 0;
-    REG_DISPCNT_SUB = DISPCNT_BACKDROP_ONLY;
+    REG_DISPCNT_SUB = DISPCNT_NORMAL | DISPCNT_BG0;
     REG_POWCNT = POWCNT_LCD | POWCNT_2D_MAIN | POWCNT_2D_SUB | POWCNT_MAIN_ON_TOP;
 }
 

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/logo-dark.svg">
+    <img src="branding/logo-color.svg" width="112" alt="DSInGameMenu logo: a D with a pause sign">
+  </picture>
+</p>
+
 # DSInGameMenu
 
 An in-game menu for [Pico Loader](https://github.com/LNH-team/pico-loader) on the DSpico, with **save states** and
@@ -89,7 +96,8 @@ The menu creates these files on the SD card:
 
 ## Status screen
 
-While a game starts, the top screen shows the game, the progress and the combination of the menu. Hold **Down** there
+While a game starts, the top screen shows the game, the progress and the combination of the menu, and the bottom
+screen shows the logo. Hold **Down** there
 to change the combination that opens the menu:
 
 1. Release all buttons, then press the buttons to include. Each press adds or removes a button.
@@ -156,7 +164,7 @@ The save states are in `source/savestates`:
 
 | Folder       | Part                                                                                                  |
 |--------------|-------------------------------------------------------------------------------------------------------|
-| `common`     | The format of the state file, the data shared between the parts (`SaveStates.h`), and the drawing and fonts used by the menu, the status screen and the save and load screens (`gfx.h`) |
+| `common`     | The format of the state file, the data shared between the parts (`SaveStates.h`), and the drawing and fonts used by the menu, the status screen and the save and load screens (`gfx.h`), and the logo (`logo.h`) |
 | `resident`   | The arm9 side, part of the resident part: saves and loads memory, VRAM, registers and the thumbnail   |
 | `residentLite` | The resident part without save states, for games that run in DSi mode                               |
 | `resident7`  | The arm7 side: pauses the arm7 with its sound, saves and loads its memory, reads the clock            |
@@ -165,6 +173,14 @@ The save states are in `source/savestates`:
 | `installer`  | Connects the arm7 side to the cheat engine of Pico Loader                                             |
 
 The files of Pico Cheat Menu only call them at a few places, marked with `DSInGameMenu`.
+
+## Logo
+
+The logo is a D, as in DS, with a pause sign in it: the menu pauses the game. On the console it takes the primary
+color of the theme; elsewhere its color is `#186B94`, the primary color of the default theme. [branding](branding) has
+it as SVG (black, white, in color, and for dark backgrounds), a version fitted to whole pixels for sizes under 24
+pixels (`logo-small.svg`) and an icon. `tools/make_logo.py` draws these files and the bitmaps of the console
+(`source/savestates/common/logo.h`) from the same geometry.
 
 ## Credits
 

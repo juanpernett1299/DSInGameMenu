@@ -222,7 +222,7 @@ typedef struct
 #define RTS_SCREEN_SECTORS              (256 * 192 * 2 / 512)
 #define RTS_SCREENS_SECTORS             (1 + RTS_SCREEN_COUNT * RTS_SCREEN_SECTORS)
 #define RTS_SCREENS_MAGIC               0x4E524353 // "SCRN"
-#define RTS_SCREENS_VERSION             1
+#define RTS_SCREENS_VERSION             2
 #define RTS_MENU_MAX_FILE_RUNS          4
 
 /// @brief Colors of the menu (rts_resident_t::menuColors), from the theme of Pico Launcher: 15-bit, with bit 15 set

@@ -10,6 +10,7 @@
 #include <string.h>
 #include "ParasiteDefinitions.h"
 #include "../common/gfx.h"
+#include "../common/logo.h"
 #include "screens.h"
 #include "theme.h"
 
@@ -132,7 +133,11 @@ static void drawScreen(const screen_t* screen, const u16* colors, u16 error, u16
     gfx_drawTextCentered(FONT_TITLE, GFX_WIDTH / 2, 104, screen->title, colors[RTS_MENU_COLOR_TEXT], GFX_WIDTH - 16);
     gfx_drawTextCentered(FONT_BODY, GFX_WIDTH / 2, 124, screen->detail, colors[RTS_MENU_COLOR_TEXT_VARIANT],
         GFX_WIDTH - 16);
-    gfx_drawTextCentered(FONT_SMALL, GFX_WIDTH / 2, 174, "DSInGameMenu", colors[RTS_MENU_COLOR_OUTLINE], GFX_WIDTH);
+    // The logo and the name, centered together.
+    int nameWidth = gfx_textWidth(FONT_BODY, "DSInGameMenu");
+    int left = (GFX_WIDTH - (LOGO_14_SIZE + 5 + nameWidth)) / 2;
+    gfx_drawMask(left, 170, LOGO_14_SIZE, LOGO_14_SIZE, kLogo14, colors[RTS_MENU_COLOR_PRIMARY]);
+    gfx_drawText(FONT_BODY, left + LOGO_14_SIZE + 5, 170, "DSInGameMenu", colors[RTS_MENU_COLOR_OUTLINE], GFX_WIDTH);
 }
 
 bool screens_prepare(const u16* colors)

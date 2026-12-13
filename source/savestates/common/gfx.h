@@ -174,16 +174,17 @@ static inline int gfx_textWidth(u32 font, const char* text)
     return width;
 }
 
-static inline void gfx_drawGlyph(u32 font, const font_glyph_t* glyph, int x, int y, u16 value)
+/// @brief Draws a bitmap of 4-bit coverage in \p value: two pixels per byte, the left one in the low nibble, and
+///        (width + 1) / 2 bytes per row. The glyphs of the fonts and the logo (logo.h) are stored like this.
+static inline void gfx_drawMask(int x, int y, int width, int height, const u8* data, u16 value)
 {
-    const u8* data = gfx_fontData(font) + glyph->dataOffset;
-    int stride = (glyph->width + 1) >> 1;
-    for (int row = 0; row < glyph->height; row++)
+    int stride = (width + 1) >> 1;
+    for (int row = 0; row < height; row++)
     {
-        u16* line = gfx_stripRow(y + glyph->top + row);
+        u16* line = gfx_stripRow(y + row);
         if (!line)
             continue;
-        for (int col = 0; col < glyph->width; col++)
+        for (int col = 0; col < width; col++)
         {
             u32 coverage = data[row * stride + (col >> 1)];
             coverage = (col & 1) ? coverage >> 4 : coverage & 15;
@@ -193,6 +194,11 @@ static inline void gfx_drawGlyph(u32 font, const font_glyph_t* glyph, int x, int
             line[px] = coverage == 15 ? value : gfx_blend(line[px], value, coverage * 17);
         }
     }
+}
+
+static inline void gfx_drawGlyph(u32 font, const font_glyph_t* glyph, int x, int y, u16 value)
+{
+    gfx_drawMask(x, y + glyph->top, glyph->width, glyph->height, gfx_fontData(font) + glyph->dataOffset, value);
 }
 
 /// @brief Draws \p text with its line starting at \p y. If it is wider than \p maxWidth, it ends with "...".
