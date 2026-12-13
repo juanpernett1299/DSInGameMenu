@@ -495,6 +495,7 @@ static u32 prepareCheatMenu(parasite_mailbox_t* box, const u8* romHeader)
     // DSInGameMenu
     if (saveStates_isSupported(box))
         saveStates_prepareFile(resident, gLoaderHeader.loadParams.romPath, sizeof(gLoaderHeader.loadParams.romPath));
+    saveStates_prepareMenuFiles(resident);
     box->cheatList = list;
     box->cheatCount = database.GetCheatCount();
     return PARASITE_ERROR_NONE;
@@ -538,6 +539,8 @@ extern "C" void loaderMain()
     if (!disk.Startup() || f_mount(&gFatFs, "fat:", 1) != FR_OK)
         fail(PARASITE_ERROR_SD_CARD);
     f_chdrive("fat:");
+    if (!box->passThrough)
+        saveStates_prepareTheme(box); // DSInGameMenu: the colors of the status screen
 
     // The real Pico Loader.
     box->step = PARASITE_STEP_REAL_LOADER;

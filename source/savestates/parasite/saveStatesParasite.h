@@ -11,6 +11,8 @@
 #include "ndsHeader.h"
 #include "resident7_bin.h"
 #include "residentLite_bin.h"
+#include "theme.h"
+#include "screens.h"
 
 /// @brief Whether the game gets the save states. They only work in DS mode, and in DSi mode the cheat list with them
 ///        may not fit where Pico Loader places it: games that run in DSi mode get the resident part without them
@@ -19,6 +21,15 @@
 static inline bool saveStates_isSupported(const parasite_mailbox_t* box)
 {
     return !(box->consoleDsiMode && (box->romUnitCode & NDS_HEADER_UNIT_CODE_SUPPORTS_DSI_MODE));
+}
+
+/// @brief Puts the colors of the theme of Pico Launcher in the mailbox, for the status screen. Needs the file system.
+static inline void saveStates_prepareTheme(parasite_mailbox_t* box)
+{
+    static_assert(sizeof(box->themeColors) == (RTS_MENU_COLOR_COUNT + 2) * sizeof(u16));
+    theme_getMenuColors(box->themeColors);
+    theme_getErrorColors(&box->themeColors[RTS_MENU_COLOR_COUNT], &box->themeColors[RTS_MENU_COLOR_COUNT + 1]);
+    box->themeReady = true;
 }
 
 static inline u32 saveStates_align32(u32 value)
@@ -39,33 +50,74 @@ static inline void saveStates_addArm7Part(u8* resident, u32 arm7Offset)
     ((cheat_menu_resident_t*)resident)->saveStates.arm7Offset = arm7Offset;
 }
 
-/// @brief Stores the sector runs of the first \p sectors sectors of the open file in the save state part of the
-///        resident part, from the cluster map of the file. Returns false if the file is too fragmented or too short.
-static inline bool saveStates_getFileRuns(FIL* file, u32 sectors, rts_resident_t* saveStates)
+/// @brief Stores the sector runs of the first \p sectors sectors of the open file in \p runs (room for \p maxRuns
+///        runs, at most RTS_STATE_MAX_FILE_RUNS), from the cluster map of the file, and their number in \p runCount.
+///        Returns false, with no runs, if the file is too fragmented or too short.
+static inline bool saveStates_getFileRuns(FIL* file, u32 sectors, rts_sector_run_t* runs, u32 maxRuns, u32* runCount)
 {
+    *runCount = 0;
     DWORD clusterMap[1 + 2 * RTS_STATE_MAX_FILE_RUNS + 1];
-    clusterMap[0] = sizeof(clusterMap) / sizeof(clusterMap[0]);
+    clusterMap[0] = 1 + 2 * maxRuns + 1;
     file->cltbl = clusterMap;
     FRESULT result = f_lseek(file, CREATE_LINKMAP);
     file->cltbl = nullptr;
     if (result != FR_OK)
         return false;
     const FATFS* fs = file->obj.fs;
-    u32 runCount = 0;
+    u32 count = 0;
     for (const DWORD* fragment = &clusterMap[1]; fragment[0] != 0 && sectors != 0; fragment += 2)
     {
-        u32 count = fragment[0] * fs->csize;
-        if (count > sectors)
-            count = sectors;
-        rts_sector_run_t& run = saveStates->stateRuns[runCount++];
-        run.sector = fs->database + (fragment[1] - 2) * fs->csize;
-        run.count = count;
-        sectors -= count;
+        u32 runSectors = fragment[0] * fs->csize;
+        if (runSectors > sectors)
+            runSectors = sectors;
+        runs[count].sector = fs->database + (fragment[1] - 2) * fs->csize;
+        runs[count].count = runSectors;
+        count++;
+        sectors -= runSectors;
     }
     if (sectors != 0)
         return false;
-    saveStates->stateRunCount = runCount;
+    *runCount = count;
     return true;
+}
+
+/// @brief Opens a file and stores the sector runs of its first \p size bytes. With \p create, the file is created or
+///        extended to that size; otherwise it must exist and be large enough. Returns false, with no runs, if not.
+static inline bool saveStates_prepareRuns(const char* path, u32 size, bool create, rts_sector_run_t* runs, u32 maxRuns,
+    u32* runCount)
+{
+    *runCount = 0;
+    FIL file;
+    if (f_open(&file, path, create ? FA_OPEN_ALWAYS | FA_READ | FA_WRITE : FA_READ) != FR_OK)
+        return false;
+    bool ok = f_size(&file) >= size ||
+        (create && f_lseek(&file, size) == FR_OK && f_tell(&file) == size && f_sync(&file) == FR_OK);
+    ok = ok && saveStates_getFileRuns(&file, size / RTS_SECTOR_SIZE, runs, maxRuns, runCount);
+    f_close(&file);
+    return ok;
+}
+
+/// @brief Prepares what the menu needs to draw its own interface (see savestates/menu/canvas.c): the colors of the
+///        theme of Pico Launcher and the file where the menu keeps the VRAM bank it borrows (without it the menu has
+///        the look of Pico Cheat Menu), and the screens of a save or load (without them, a save or load shows colors).
+static inline void saveStates_prepareMenuFiles(cheat_menu_resident_t* resident)
+{
+    rts_resident_t* saveStates = &resident->saveStates;
+    theme_getMenuColors(saveStates->menuColors);
+    saveStates->swapRunCount = 0;
+    saveStates->screensRunCount = 0;
+    FRESULT made = f_mkdir(RTS_MENU_DIRECTORY);
+    if (made == FR_OK || made == FR_EXIST)
+    {
+        saveStates_prepareRuns(RTS_MENU_SWAP_PATH, RTS_MENU_SWAP_SIZE, true, saveStates->swapRuns,
+            RTS_MENU_MAX_FILE_RUNS, &saveStates->swapRunCount);
+        // The screens of a save or load, with the colors of the theme.
+        if (screens_prepare(saveStates->menuColors))
+        {
+            saveStates_prepareRuns(RTS_MENU_SCREENS_PATH, RTS_SCREENS_SECTORS * RTS_SECTOR_SIZE, false,
+                saveStates->screensRuns, RTS_MENU_MAX_FILE_RUNS, &saveStates->screensRunCount);
+        }
+    }
 }
 
 /// @brief The path of the state file of the game, RTS_STATE_DIRECTORY "/<rom file name without extension>"
@@ -103,14 +155,6 @@ static inline void saveStates_prepareFile(cheat_menu_resident_t* resident, const
     FRESULT made = f_mkdir(RTS_STATE_DIRECTORY);
     if (made != FR_OK && made != FR_EXIST)
         return;
-    FIL file;
-    if (f_open(&file, path, FA_OPEN_ALWAYS | FA_READ | FA_WRITE) != FR_OK)
-        return;
-    u32 sectors = RTS_STATE_SLOTS * RTS_STATE_SECTORS;
-    u32 fileSize = sectors * RTS_SECTOR_SIZE;
-    bool ok = (f_size(&file) >= fileSize || (f_lseek(&file, fileSize) == FR_OK && f_tell(&file) == fileSize)) &&
-        f_sync(&file) == FR_OK && saveStates_getFileRuns(&file, sectors, &resident->saveStates);
-    f_close(&file);
-    if (!ok)
-        resident->saveStates.stateRunCount = 0;
+    saveStates_prepareRuns(path, RTS_STATE_SLOTS * RTS_STATE_SECTORS * RTS_SECTOR_SIZE, true,
+        resident->saveStates.stateRuns, RTS_STATE_MAX_FILE_RUNS, &resident->saveStates.stateRunCount);
 }

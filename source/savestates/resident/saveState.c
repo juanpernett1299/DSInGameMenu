@@ -11,9 +11,10 @@
 //     on from that moment, and the interrupt of the load is dropped.
 // The arm7 side is paused as well, through the arm7 part (savestates/resident7), which writes and reads its own memory;
 // the messages in the FIFOs between the processors are part of the state. If the arm7 part does not answer, only the
-// arm9 side is saved or loaded. The screens show blue while the state is written or read, then a result color until
-// the buttons are released: green on success, yellow, cyan or orange if the arm7 side was not included, magenta if the
-// 3D hardware was never idle, or red on failure.
+// arm9 side is saved or loaded. The lower screen shows what happens (RTS_SCREEN_*: "Saving...", then the result until
+// the buttons are released), with the images that the parasite prepares in the style of the menu. If they cannot be
+// shown (no screens file, or the DS card slot is busy), both screens show a color instead: blue while the state is
+// written or read, then green on success, yellow if the arm7 side was not included, or red on failure.
 
 #include <stddef.h>
 #include <nds/ndstypes.h>
@@ -41,6 +42,12 @@
 #define REG_POWCNT1             (*(vu16*)0x04000304)
 #define REG_GXSTAT              (*(vu32*)0x04000600)
 #define REG_DISPCAPCNT          (*(vu32*)0x04000064)
+
+#define POWCNT1_LCD             (1 << 0)
+#define POWCNT1_2D_MAIN         (1 << 1)
+#define POWCNT1_MAIN_ON_TOP     (1 << 15)
+#define DISPCNT_VRAM_DISPLAY    (2 << 16) // the main engine shows a VRAM bank mapped to LCDC, bank in bits 18-19
+#define DISPCNT_VRAM_BANK(b)    ((b) << 18)
 
 #define DISPCAPCNT_ENABLE       (1u << 31)
 #define DISPCAPCNT_SIZE_256X192 (3 << 20)
@@ -78,25 +85,13 @@
 #define RTS_SAVE_HOTKEY         (CHEAT_MENU_KEY_L | CHEAT_MENU_KEY_R | CHEAT_MENU_KEY_UP | CHEAT_MENU_KEY_SELECT)
 #define RTS_LOAD_HOTKEY         (CHEAT_MENU_KEY_L | CHEAT_MENU_KEY_R | CHEAT_MENU_KEY_RIGHT | CHEAT_MENU_KEY_SELECT)
 
-/// @brief Colors of the screens during a save or load, and how long the result stays at least, in frames.
+/// @brief Colors of the screens during a save or load when the screens of the parasite cannot be shown, and how long
+///        the result stays at least, in frames.
 #define RTS_COLOR_BUSY          0x7C00 // blue
 #define RTS_COLOR_OK            0x03E0 // green
+#define RTS_COLOR_ARM9_ONLY     0x03FF // yellow: without the arm7 side
 #define RTS_COLOR_FAIL          0x001F // red
-// When a save does not include the arm7, the color tells why (see sArm7Failure):
-#define RTS_COLOR_ARM9_ONLY     0x03FF // yellow: the arm7 part never ran in this game (no arm7 cheat engine hook)
-#define RTS_COLOR_NO_PAUSE      0x7FE0 // cyan: it ran before, but did not pause within ARM7_PAUSE_FRAMES
-#define RTS_COLOR_ARM7_FAILED   0x01FF // orange: it paused, but writing its sections failed
-#define RTS_COLOR_NOT_SAFE      0x7C1F // magenta: the save did not start, the 3D hardware was never idle (isSafeToSave)
 #define RTS_RESULT_FRAMES       30
-
-/// @brief Why the arm7 side was not saved, for the result color.
-enum
-{
-    ARM7_FAILURE_NONE,
-    ARM7_FAILURE_NOT_RUNNING,
-    ARM7_FAILURE_NO_PAUSE,
-    ARM7_FAILURE_TRANSFER
-};
 
 /// @brief How long the arm9 waits for the arm7 part, in frames. The arm7 part pauses on its next vblank; it can only
 ///        take longer while the arm7 handles no vblank (interrupts disabled for a while). ARM7_PAUSE_FRAMES is
@@ -189,9 +184,9 @@ static const io_reg_t kIoRegs[] =
 
 _Static_assert(sizeof(kIoRegs) / sizeof(kIoRegs[0]) == RTS_IO_REG_COUNT, "RTS_IO_REG_COUNT must match kIoRegs");
 
-_Static_assert(offsetof(cheat_menu_resident_t, saveStates) == 128 && sizeof(cheat_menu_resident_t) == 512,
+_Static_assert(offsetof(cheat_menu_resident_t, saveStates) == 128 && sizeof(cheat_menu_resident_t) == 608,
     "resident/entry.s must match cheat_menu_resident_t");
-_Static_assert(sizeof(rts_resident_t) == 384, "resident/entry.s must match rts_resident_t");
+_Static_assert(sizeof(rts_resident_t) == 480, "resident/entry.s must match rts_resident_t");
 // The parts that the arm9 and the arm7 write are in cache lines of their own.
 _Static_assert(offsetof(rts_resident_t, arm7FifoCount) % 32 == 0 && offsetof(rts_resident_t, arm9FifoCount) % 32 == 0 &&
     offsetof(rts_resident_t, slotSector) % 32 == 0, "The blocks of rts_resident_t must be aligned to cache lines");
@@ -216,7 +211,6 @@ static u32 sLoadFrames;
 static u16 sGameExmemcnt;
 /// @brief First sector of the slot of the current save or load.
 static u32 sSlotSector;
-static u32 sArm7Failure;
 
 /// @brief One sector, for the header and for the partial sectors around the cheat list when main memory is loaded.
 static union
@@ -273,29 +267,137 @@ static void restoreDisplay(const saved_display_t* display)
     REG_DISPCNT_SUB = display->dispcntSub;
 }
 
-/// @brief Shows the result color for RTS_RESULT_FRAMES frames and until the buttons of \p hotkey are released, so that
-///        the game does not see them.
-static void showResult(u16 color, u32 hotkey)
+// The screens of a save or load (RTS_SCREEN_*), prepared by the parasite with the colors of the theme. A screen is read
+// into a VRAM bank (A-D) borrowed from the game and mapped to LCDC, which the main engine shows in VRAM display mode on
+// the lower screen; the upper screen shows the background color of the theme. The contents of the bank go to the swap
+// file of the menu meanwhile, unless they are not needed (during a load). Without the screens, the screens show the
+// colors given for each step instead.
+
+static vu8* vramCntRegister(u32 bank);
+static bool isArm7Bank(u32 bank, u8 vramCnt);
+static bool startDldi(void);
+
+static u32 sScreenBank = 4; // the borrowed bank, or 4
+static u8 sScreenBankCnt;
+static u16 sScreenPowcnt;
+static bool sScreenSwapped;
+
+static bool hasScreens(void)
 {
-    showColor(color);
+    return resident_header.saveStates.screensRunCount != 0;
+}
+
+/// @brief Shows the background color of the theme on both screens, or \p color without the screens.
+static void showBlank(u16 color)
+{
+    showColor(hasScreens() ? resident_header.saveStates.menuColors[RTS_MENU_COLOR_BACKGROUND] : color);
+}
+
+static void* bankAddress(u32 bank)
+{
+    return (void*)(RTS_VRAM_ADDRESS + bank * VRAM_BANK_SIZE);
+}
+
+static bool swapTransfer(u32 bank, bool write)
+{
+    const rts_resident_t* saveStates = &resident_header.saveStates;
+    return rts_transferRuns(resident_header.dldiDriver, saveStates->swapRuns, saveStates->swapRunCount, 0,
+        VRAM_BANK_SIZE / RTS_SECTOR_SIZE, bankAddress(bank), write);
+}
+
+/// @brief Borrows a bank for the screens: the first of \p banks (A-D) that is not mapped to the arm7. With \p keep,
+///        its contents go to the swap file of the menu and come back in returnScreenBank; otherwise they are lost.
+///        Returns false without the screens or a bank: showScreen then shows colors.
+static bool borrowScreenBank(u32 banks, bool keep)
+{
+    sScreenBank = 4;
+    if (!hasScreens() || !startDldi() || (keep && resident_header.saveStates.swapRunCount == 0))
+        return false;
+    u32 bank = 0;
+    while (bank < 4 && (!(banks & (1u << bank)) || isArm7Bank(bank, *vramCntRegister(bank))))
+        bank++;
+    if (bank >= 4)
+        return false;
+    sScreenBankCnt = *vramCntRegister(bank);
+    sScreenPowcnt = REG_POWCNT1;
+    *vramCntRegister(bank) = VRAMCNT_LCDC;
+    if (keep && !swapTransfer(bank, true))
+    {
+        *vramCntRegister(bank) = sScreenBankCnt;
+        return false;
+    }
+    sScreenSwapped = keep;
+    sScreenBank = bank;
+    return true;
+}
+
+/// @brief Shows \p screen in the borrowed bank, or \p color without one or if the screen cannot be read.
+static void showScreen(u32 screen, u16 color)
+{
+    u32 bank = sScreenBank;
+    const rts_resident_t* saveStates = &resident_header.saveStates;
+    showBlank(color);
+    if (bank < 4 && rts_transferRuns(resident_header.dldiDriver, saveStates->screensRuns, saveStates->screensRunCount,
+            1 + screen * RTS_SCREEN_SECTORS, RTS_SCREEN_SECTORS, bankAddress(bank), false))
+    {
+        // The main engine shows the bank on the lower screen.
+        REG_POWCNT1 = (sScreenPowcnt | POWCNT1_LCD | POWCNT1_2D_MAIN) & ~POWCNT1_MAIN_ON_TOP;
+        REG_DISPCNT = DISPCNT_VRAM_DISPLAY | DISPCNT_VRAM_BANK(bank);
+    }
+    else
+    {
+        showColor(color);
+    }
+}
+
+/// @brief Gives the borrowed bank back to the game, with its contents if they were kept. The screens show only the
+///        background color then.
+static void returnScreenBank(void)
+{
+    u32 bank = sScreenBank;
+    if (bank >= 4)
+        return;
+    showBlank(0);
+    REG_POWCNT1 = sScreenPowcnt;
+    if (sScreenSwapped)
+        swapTransfer(bank, false);
+    *vramCntRegister(bank) = sScreenBankCnt;
+    sScreenBank = 4;
+}
+
+/// @brief Shows a result (RTS_SCREEN_*, or \p color without the screens) for RTS_RESULT_FRAMES frames and until the
+///        buttons of \p hotkey are released, so that the game does not see them. The bank of the screen is borrowed
+///        and given back.
+static void showResult(u32 screen, u16 color, u32 hotkey)
+{
+    borrowScreenBank(0xF, true);
+    showScreen(screen, color);
     for (u32 i = 0; i < RTS_RESULT_FRAMES; i++)
         waitVBlank();
     while (~REG_KEYINPUT & hotkey)
         waitVBlank();
+    returnScreenBank();
 }
 
-/// @brief Shows a result color without changing anything else, then the game again.
-static void flashColor(u16 color, u32 hotkey)
+/// @brief Shows a result without changing anything else, then the game again. With \p locked, the card lock is taken
+///        and the result can be a screen; otherwise it is a color.
+static void flashResult(u32 screen, u16 color, u32 hotkey, bool locked)
 {
     saved_display_t display;
     saveDisplay(&display);
-    showResult(color, hotkey);
+    if (locked)
+    {
+        showResult(screen, color, hotkey);
+    }
+    else
+    {
+        showColor(color);
+        for (u32 i = 0; i < RTS_RESULT_FRAMES; i++)
+            waitVBlank();
+        while (~REG_KEYINPUT & hotkey)
+            waitVBlank();
+    }
     restoreDisplay(&display);
-}
-
-static void flashFailure(u32 hotkey)
-{
-    flashColor(RTS_COLOR_FAIL, hotkey);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -434,7 +536,6 @@ static bool arm7WaitStatus(u32 status, u32 frames)
 ///        the arm9 waits up to ARM7_PAUSE_FRAMES for it.
 static bool pauseArm7(void)
 {
-    sArm7Failure = ARM7_FAILURE_NOT_RUNNING;
     if (resident_header.saveStates.arm7Offset == 0)
         return false;
     rts_flushData((const void*)&resident_header.saveStates.command, 16);
@@ -447,13 +548,9 @@ static bool pauseArm7(void)
     REG_EXMEMCNT &= ~EXMEMCNT_ARM7_PRIORITY;
     arm7SetCommand(RTS_ARM7_CMD_PAUSE);
     if (arm7WaitStatus(RTS_ARM7_STATUS_PAUSED, ARM7_PAUSE_FRAMES))
-    {
-        sArm7Failure = ARM7_FAILURE_NONE;
         return true;
-    }
     // If it answers later, it returns at once.
     arm7SetCommand(RTS_ARM7_CMD_NONE);
-    sArm7Failure = ARM7_FAILURE_NO_PAUSE;
     return false;
 }
 
@@ -477,8 +574,6 @@ static bool arm7Transfer(u32 command)
     REG_EXMEMCNT |= EXMEMCNT_CARD_ARM7;
     arm7SetCommand(command);
     bool ok = arm7WaitStatus(RTS_ARM7_STATUS_DONE, ARM7_TRANSFER_FRAMES);
-    if (!ok)
-        sArm7Failure = ARM7_FAILURE_TRANSFER;
     REG_EXMEMCNT &= ~EXMEMCNT_CARD_ARM7;
     arm7SetCommand(RTS_ARM7_CMD_PAUSE);
     rts_flushAllCaches();
@@ -612,7 +707,7 @@ static bool saveArm9Start(void)
     {
         return false;
     }
-    showColor(RTS_COLOR_BUSY);
+    showBlank(RTS_COLOR_BUSY);
     return true;
 }
 
@@ -631,7 +726,14 @@ static bool saveArm9Memory(void)
     bool ok =
         stateTransfer(RTS_SECTION_ITCM, RTS_ITCM_SIZE / RTS_SECTOR_SIZE, (void*)getItcmAddress(), true) &&
         stateTransfer(RTS_SECTION_DTCM, RTS_DTCM_SIZE / RTS_SECTOR_SIZE, (void*)getDtcmAddress(), true) &&
-        writeVram(regs) &&
+        writeVram(regs);
+    // The screen of the save is shown once VRAM is in the state; saveState gives the bank back.
+    if (ok)
+    {
+        borrowScreenBank(0xF, true);
+        showScreen(RTS_SCREEN_SAVING, RTS_COLOR_BUSY);
+    }
+    ok = ok &&
         stateTransfer(RTS_SECTION_RAM, RTS_RAM_SIZE / RTS_SECTOR_SIZE, (void*)RTS_RAM_ADDRESS, true) &&
         stateTransfer(RTS_SECTION_REGS, 1, sRegs.words, true);
     *numberOfCheats = cheats;
@@ -693,7 +795,7 @@ static bool saveThumbnail(const saved_display_t* display)
     }
     bool captured = !(REG_DISPCAPCNT & DISPCAPCNT_ENABLE);
     REG_DISPCAPCNT = savedCapCnt & ~DISPCAPCNT_ENABLE;
-    showColor(RTS_COLOR_BUSY);
+    showBlank(RTS_COLOR_BUSY);
 
     bool ok = false;
     vu16* screen = (vu16*)(RTS_VRAM_ADDRESS + bank * VRAM_BANK_SIZE);
@@ -776,6 +878,8 @@ static u32 saveState(const saved_display_t* display)
     }
     bool ok = saveArm9Memory();
     bool arm7Saved = ok && arm7 && arm7Transfer(RTS_ARM7_CMD_WRITE);
+    // The thumbnail needs the screen of the game.
+    returnScreenBank();
     bool thumbnail = ok && saveThumbnail(display);
     if (ok)
     {
@@ -802,12 +906,18 @@ static void runSave(void)
     saveDisplay(&display);
     u32 result = saveState(&display);
     u16 color = RTS_COLOR_FAIL;
+    u32 screen = RTS_SCREEN_SAVE_FAILED;
     if (result == RTS_RESULT_OK)
+    {
         color = RTS_COLOR_OK;
+        screen = RTS_SCREEN_SAVED;
+    }
     else if (result == RTS_RESULT_ARM9_ONLY)
-        color = sArm7Failure == ARM7_FAILURE_NO_PAUSE ? RTS_COLOR_NO_PAUSE :
-            sArm7Failure == ARM7_FAILURE_TRANSFER ? RTS_COLOR_ARM7_FAILED : RTS_COLOR_ARM9_ONLY;
-    showResult(color, RTS_SAVE_HOTKEY);
+    {
+        color = RTS_COLOR_ARM9_ONLY;
+        screen = RTS_SCREEN_SAVED_PARTLY;
+    }
+    showResult(screen, color, RTS_SAVE_HOTKEY);
     restoreDisplay(&display);
 }
 
@@ -934,20 +1044,21 @@ static bool isStateLoadable(void)
 }
 
 /// @brief Loads the state and continues the game from it; does not return. The card lock must be taken. If the state
-///        cannot be loaded, nothing changes: it shows red and returns. If reading fails after the game's memory has
-///        been overwritten, the game cannot continue: the screens stay red until the console is turned off.
+///        cannot be loaded, nothing changes: it shows so and returns. If reading fails after the game's memory has
+///        been overwritten, the game cannot continue: the screens say so (or stay red) until the console is turned
+///        off.
 static void runLoad(void)
 {
     if (!isStateLoadable())
     {
-        flashFailure(RTS_LOAD_HOTKEY);
+        flashResult(RTS_SCREEN_LOAD_FAILED, RTS_COLOR_FAIL, RTS_LOAD_HOTKEY, true);
         return;
     }
     const cheat_menu_resident_t* resident = &resident_header;
     const rts_state_regs_t* regs = &sRegs.regs;
     // sSector, which holds the header now, is reused while main memory is loaded.
     bool stateHasArm7 = sSector.header.flags & RTS_STATE_FLAG_ARM7;
-    showColor(RTS_COLOR_BUSY);
+    showBlank(RTS_COLOR_BUSY);
     // The arm7 is paused while memory is loaded, so that it does not use main memory meanwhile. Without an answer it
     // keeps running, and only the arm9 side is loaded.
     bool arm7 = pauseArm7();
@@ -967,36 +1078,44 @@ static void runLoad(void)
     clearGeometryFifo();
     rts_flushAllCaches();
 
-    // From here on the game's memory is overwritten.
+    // From here on the game's memory is overwritten. The screen of the load is shown in a bank that the state
+    // overwrites (readVram), so its contents are not kept.
+    borrowScreenBank(regs->vramBanks, false);
+    showScreen(RTS_SCREEN_LOADING, RTS_COLOR_BUSY);
     u32 excludedStart = (u32)resident->list;
     u32 excludedEnd = excludedStart + resident->list->length;
     bool ok =
         readRamRange(RTS_RAM_ADDRESS, excludedStart) &&
         readRamRange(excludedEnd, RTS_RAM_ADDRESS + RTS_RAM_SIZE) &&
         stateTransfer(RTS_SECTION_ITCM, RTS_ITCM_SIZE / RTS_SECTOR_SIZE, (void*)getItcmAddress(), false) &&
-        stateTransfer(RTS_SECTION_DTCM, RTS_DTCM_SIZE / RTS_SECTOR_SIZE, (void*)getDtcmAddress(), false) &&
+        stateTransfer(RTS_SECTION_DTCM, RTS_DTCM_SIZE / RTS_SECTOR_SIZE, (void*)getDtcmAddress(), false);
+    returnScreenBank();
+    ok = ok &&
         readVram(regs) &&
         stateTransfer(RTS_SECTION_PALETTE, RTS_PALETTE_SIZE / RTS_SECTOR_SIZE, (void*)RTS_PALETTE_ADDRESS, false);
-    // The backdrop colors are now the ones of the state, which the screens would show: they stay blue until the
+    // The backdrop colors are now the ones of the state, which the screens would show: they stay blank until the
     // result, and get the colors of the state back after it.
     u16 backdrop = PALETTE_BACKDROP;
     u16 backdropSub = PALETTE_BACKDROP_SUB;
-    PALETTE_BACKDROP = RTS_COLOR_BUSY;
-    PALETTE_BACKDROP_SUB = RTS_COLOR_BUSY;
+    showBlank(RTS_COLOR_BUSY);
     ok = ok && stateTransfer(RTS_SECTION_OAM, RTS_OAM_SIZE / RTS_SECTOR_SIZE, (void*)RTS_OAM_ADDRESS, false);
     // The arm7 reads its own memory back; if it fails after starting, that memory is lost as well.
     if (ok && loadArm7)
         ok = arm7Transfer(RTS_ARM7_CMD_READ);
     if (!ok)
     {
-        showColor(RTS_COLOR_FAIL);
+        borrowScreenBank(0xF, false);
+        showScreen(RTS_SCREEN_LOAD_BROKEN, RTS_COLOR_FAIL);
         while (true);
     }
     writeIoRegisters(regs, false);
     REG_GXSTAT = regs->gxStat & GXSTAT_FIFO_IRQ_MASK;
     *numberOfCheats = cheats;
 
-    showResult(loadArm7 ? RTS_COLOR_OK : RTS_COLOR_ARM9_ONLY, RTS_LOAD_HOTKEY);
+    if (loadArm7)
+        showResult(RTS_SCREEN_LOADED, RTS_COLOR_OK, RTS_LOAD_HOTKEY);
+    else
+        showResult(RTS_SCREEN_LOADED_PARTLY, RTS_COLOR_ARM9_ONLY, RTS_LOAD_HOTKEY);
     PALETTE_BACKDROP = backdrop;
     PALETTE_BACKDROP_SUB = backdropSub;
     writeIoRegisters(regs, true);
@@ -1057,9 +1176,18 @@ bool saveStates_tick(u32 keys, u32 previousKeys)
     }
     else if (frames == 0)
     {
-        // The game kept the DS card slot busy (red) or the 3D hardware never reached a safe moment (magenta) for a
-        // whole second.
-        flashColor(safe ? RTS_COLOR_FAIL : RTS_COLOR_NOT_SAFE, hotkey);
+        // The game kept the DS card slot busy or the 3D hardware never reached a safe moment for a
+        // whole second. Only in the second case the card lock may be free, for the screen.
+        if (!safe && tryLockCard())
+        {
+            sGameExmemcnt = exmemcnt;
+            flashResult(RTS_SCREEN_NOT_SAVED, RTS_COLOR_FAIL, hotkey, true);
+            unlockCard();
+        }
+        else
+        {
+            flashResult(0, RTS_COLOR_FAIL, hotkey, false);
+        }
     }
     return true;
 }
@@ -1070,12 +1198,15 @@ bool saveStates_beforeMenu(void)
     // The arm7 side is paused while the menu is open, with its sound muted. Otherwise the channels that the paused arm9
     // side feeds (streamed music) repeat their buffers. The cheat engine has only the marker in this run (see
     // RTS_PAUSED_CHEATS), which matters since it goes on through the cheat list after the pause, and the menu may
-    // rewrite the list.
-    return pauseArm7();
+    // rewrite the list. The menu borrows a VRAM bank of the arm7 only while the arm7 is paused.
+    bool paused = pauseArm7();
+    resident_header.saveStates.menuArm7Paused = paused;
+    return paused;
 }
 
 void saveStates_afterMenu(bool arm7Paused)
 {
+    resident_header.saveStates.menuArm7Paused = false;
     if (arm7Paused)
     {
         // The messages between the processors stayed in their FIFOs: none are sent again.

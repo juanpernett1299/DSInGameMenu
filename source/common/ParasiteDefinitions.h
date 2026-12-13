@@ -157,6 +157,11 @@ typedef struct
     /// @brief DSInGameMenu: whether the console runs in DSi mode, set by the arm9 part before
     ///        \see PARASITE_SYNC_CARD_TO_ARM7. Games that support DSi mode then run in DSi mode.
     u32 consoleDsiMode;
+
+    /// @brief DSInGameMenu: the colors of the theme of Pico Launcher for the status screen (RTS_MENU_COLOR_*, then the
+    ///        error container and its text), valid once the arm7 part sets \see themeReady.
+    u16 themeColors[14];
+    volatile u32 themeReady;
 } parasite_mailbox_t;
 
 /// @brief Values of parasite_installer_header_t::status, which tell how far the installer got (for debugging).

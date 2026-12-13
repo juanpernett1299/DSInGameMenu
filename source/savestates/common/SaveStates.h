@@ -199,6 +199,48 @@ typedef struct
 /// @brief Number of cheats while the cheats are paused (menu, save or load): only the marker.
 #define RTS_PAUSED_CHEATS               1
 
+/// @brief The file where the menu keeps the VRAM bank that it borrows to draw on (see savestates/menu/canvas.c).
+#define RTS_MENU_DIRECTORY              "/_pico/ingamemenu"
+#define RTS_MENU_SWAP_PATH              RTS_MENU_DIRECTORY "/vram.bin"
+#define RTS_MENU_SWAP_SIZE              0x20000 // VRAM bank C
+
+/// @brief The screens that a save or load shows, prepared by the parasite with the colors of the theme (see
+///        savestates/parasite/screens.cpp): a header sector (rts_screens_header_t), then RTS_SCREEN_COUNT images of
+///        256x192 pixels of 15-bit color with bit 15 set, row by row, of RTS_SCREEN_SECTORS sectors each.
+#define RTS_MENU_SCREENS_PATH           RTS_MENU_DIRECTORY "/screens.bin"
+#define RTS_SCREEN_SAVING               0
+#define RTS_SCREEN_LOADING              1
+#define RTS_SCREEN_SAVED                2
+#define RTS_SCREEN_SAVED_PARTLY         3 // without the arm7 side
+#define RTS_SCREEN_LOADED               4
+#define RTS_SCREEN_LOADED_PARTLY        5
+#define RTS_SCREEN_NOT_SAVED            6 // the 3D hardware was never idle
+#define RTS_SCREEN_SAVE_FAILED          7
+#define RTS_SCREEN_LOAD_FAILED          8 // nothing changed
+#define RTS_SCREEN_LOAD_BROKEN          9 // reading failed after the memory of the game was overwritten
+#define RTS_SCREEN_COUNT                10
+#define RTS_SCREEN_SECTORS              (256 * 192 * 2 / 512)
+#define RTS_SCREENS_SECTORS             (1 + RTS_SCREEN_COUNT * RTS_SCREEN_SECTORS)
+#define RTS_SCREENS_MAGIC               0x4E524353 // "SCRN"
+#define RTS_SCREENS_VERSION             1
+#define RTS_MENU_MAX_FILE_RUNS          4
+
+/// @brief Colors of the menu (rts_resident_t::menuColors), from the theme of Pico Launcher: 15-bit, with bit 15 set
+///        when the parasite could compute them.
+#define RTS_MENU_COLOR_BACKGROUND       0
+#define RTS_MENU_COLOR_CARD             1
+#define RTS_MENU_COLOR_SELECTED         2
+#define RTS_MENU_COLOR_ON_SELECTED      3
+#define RTS_MENU_COLOR_PRIMARY          4
+#define RTS_MENU_COLOR_ON_PRIMARY       5
+#define RTS_MENU_COLOR_TEXT             6
+#define RTS_MENU_COLOR_TEXT_VARIANT     7
+#define RTS_MENU_COLOR_OUTLINE          8
+#define RTS_MENU_COLOR_ACCENT           9
+#define RTS_MENU_COLOR_ON_ACCENT        10
+#define RTS_MENU_COLOR_SCRIM            11
+#define RTS_MENU_COLOR_COUNT            12
+
 /// @brief A run of consecutive sd card sectors, the same as cheat_menu_sector_run_t.
 typedef struct
 {
@@ -245,7 +287,17 @@ typedef struct __attribute__((aligned(32)))
     u32 menuRequest;
     /// @brief RTS_MENU_PAGE_*, the page of the menu that was open last.
     u32 menuPage;
-    u32 padding3[4];
+    /// @brief Whether the arm7 side is paused while the menu is open (set by the resident part).
+    u32 menuArm7Paused;
+    u32 padding3[3];
+    /// @brief The sectors of the screens of a save or load, or 0 runs if there are none (set by the parasite).
+    u32 screensRunCount;
+    rts_sector_run_t screensRuns[RTS_MENU_MAX_FILE_RUNS];
+    /// @brief The sectors of the VRAM file of the menu, or 0 runs if there is none (set by the parasite).
+    u32 swapRunCount;
+    rts_sector_run_t swapRuns[RTS_MENU_MAX_FILE_RUNS];
+    /// @brief The colors of the menu, RTS_MENU_COLOR_* (set by the parasite).
+    u16 menuColors[RTS_MENU_COLOR_COUNT];
 } rts_resident_t;
 
 /// @brief Header at the start of the arm7 part of the save states (resident7), a position-independent blob in the

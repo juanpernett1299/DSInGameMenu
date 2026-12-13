@@ -8,8 +8,13 @@
 ///        bitmap of the thumbnail.
 #define STATES_PAGE_SAVED_VRAM_SIZE     0x3000
 
-/// @brief DISPCNT bit for the bitmap sprite of the thumbnail: 1D bitmap sprite mapping, with a 128 byte boundary.
-#define STATES_PAGE_DISPCNT             (1 << 6)
+/// @brief The DISPCNT of the sub engine for the menu, from the one of the menu: with the bitmap sprite of the
+///        thumbnail (1D bitmap sprite mapping, with a 128 byte boundary), or with the canvas (see canvas.c).
+static u32 statesPage_getMenuDispcnt(u32 dispcnt);
+
+/// @brief Called by drawFrame: draws the menu on the canvas, if there is one. Returns false without the canvas, when
+///        the menu draws itself with its sprites.
+static bool statesPage_drawFrame(void);
 
 /// @brief Whether the Save States page is shown instead of the cheats.
 static bool statesPage_isOpen(void);

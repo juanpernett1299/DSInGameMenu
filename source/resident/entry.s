@@ -25,7 +25,7 @@ irqHandlerContinueAddress:
     .word 0                     // hotkey
     // DSInGameMenu: saveStates (rts_resident_t), aligned to a cache line.
     .balign 32, 0
-    .space 384
+    .space 480
 
 // The installer replaces the first instructions of OS_IrqHandler with code that saves the access permissions of the
 // protection regions in r0 (data) and r1 (instructions), allows read/write access in every region and jumps here.

@@ -14,6 +14,7 @@
 // which are in attribute 3 of the first four sprites.
 
 #include "../common/stateFile.h"
+#include "canvas.c"
 
 #define REG_SCFG_ROM            (*(vu16*)0x04004000)
 // The game code in the copy of the cartridge header that the SDK keeps in main memory in DS mode.
@@ -71,6 +72,7 @@ static u32 sNowTime;
 static u32 sThumbnailSlot;  // slot whose thumbnail is in VRAM, or RTS_STATE_SLOTS if none
 static bool sThumbnailShown;
 static u16 sSavedAffine[4]; // attribute 3 of sprites 0-3 of the game
+static bool sThumbnailLoaded[RTS_STATE_SLOTS]; // with the canvas: the thumbnails of the slots, in CANVAS_THUMBNAILS
 
 // ---- Slots ----
 
@@ -380,12 +382,39 @@ static bool composePanelRow(u32 row, char* chars, u8* palettes)
     return content;
 }
 
+// Reads the thumbnails of all slots into the canvas, which has room for them after the visible bitmap.
+static void loadCanvasThumbnails(void)
+{
+    for (u32 slot = 0; slot < RTS_STATE_SLOTS; slot++)
+    {
+        sThumbnailLoaded[slot] = false;
+        if (!sStatesAvailable || !sSlots[slot].thumbnail)
+            continue;
+        vu32* thumbnail = (vu32*)(CANVAS_THUMBNAILS + slot * (RTS_THUMBNAIL_SIZE / 2));
+        bool ok = true;
+        for (u32 i = 0; ok && i < RTS_THUMBNAIL_SIZE / SECTOR_SIZE; i++)
+        {
+            ok = readStateSector(slot * RTS_STATE_SECTORS + RTS_SECTION_THUMBNAIL + i);
+            if (ok)
+                copyWords(thumbnail + i * (SECTOR_SIZE / 4), (const vu32*)sSlotSector, SECTOR_SIZE);
+        }
+        sThumbnailLoaded[slot] = ok;
+    }
+}
+
+#include "ui.c"
+
 // ---- Interface for the menu ----
 
 static void statesPage_open(void)
 {
     readSlots();
     sThumbnailSlot = RTS_STATE_SLOTS;
+    if (sCanvas)
+    {
+        loadCanvasThumbnails();
+        ui_open();
+    }
     // The arm7 part read the clock when it paused for the menu. The arm9 never writes these cache lines.
     cheatmenu_invalidateDataCache((const void*)&sResident->saveStates.date, 8);
     sNowDate = sResident->saveStates.date;
@@ -405,13 +434,13 @@ static void statesPage_open(void)
     sMessage = 0;
     setCursor(sCursor);
     resetSelectionAnimation();
-    if (!sStatesAvailable)
+    if (!sStatesAvailable && !sCanvas)
         showMessage("Save states not available");
 }
 
 static void statesPage_update(void)
 {
-    if (statesPage_isOpen() && sThumbnailSlot != sCursor)
+    if (!sCanvas && statesPage_isOpen() && sThumbnailSlot != sCursor)
         loadThumbnail(sCursor);
 }
 
@@ -559,6 +588,14 @@ static bool handleStatesKeys(u32 keys, u32 pressed)
 static bool statesPage_handleKeys(u32 keys, u32 pressed, bool* close)
 {
     *close = false;
+    // With the canvas, the menu is drawn again when a key is pressed (moving in the list is noticed by ui_draw).
+    if (pressed)
+        sUiDirty = true;
+    if (sCanvas && statesPage_isOpen() && sDialogOpen)
+    {
+        *close = !ui_handleStatesKeys(pressed);
+        return true;
+    }
     if (pressed & (KEY_L | KEY_R))
     {
         switchPage();
@@ -566,7 +603,7 @@ static bool statesPage_handleKeys(u32 keys, u32 pressed, bool* close)
     }
     if (!statesPage_isOpen())
         return false;
-    *close = !handleStatesKeys(keys, pressed);
+    *close = sCanvas ? !ui_handleStatesKeys(pressed) : !handleStatesKeys(keys, pressed);
     return true;
 }
 
@@ -590,8 +627,19 @@ static void statesPage_saveSubEngine(void)
         sSavedAffine[i] = OAM_SUB[i * 4 + 3];
 }
 
+static u32 statesPage_getMenuDispcnt(u32 dispcnt)
+{
+    return canvas_getDispcnt(dispcnt | (1 << 6));
+}
+
+static bool statesPage_drawFrame(void)
+{
+    return ui_draw();
+}
+
 static void statesPage_setupSubEngine(void)
 {
+    canvas_begin();
     // The bitmap of the thumbnail starts transparent; its last 16 rows stay so.
     for (u32 i = 0; i < THUMBNAIL_BITMAP_SIZE / 4; i++)
         VRAM_SUB_OBJ[THUMBNAIL_VRAM_OFFSET / 4 + i] = 0;
@@ -604,6 +652,7 @@ static void statesPage_setupSubEngine(void)
 
 static void statesPage_restoreSubEngine(void)
 {
+    canvas_end();
     for (u32 i = 0; i < 4; i++)
         OAM_SUB[i * 4 + 3] = sSavedAffine[i];
 }

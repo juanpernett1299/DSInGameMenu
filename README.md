@@ -15,6 +15,8 @@ the way the menu gets into the game and the whole cheat menu. See [Credits](#cre
   - Quick save and load with button combinations, in the selected slot.
   - Works in 3D games: a save waits for a moment when the 3D hardware is idle.
 - **Cheats**: every cheat of the game from `usrcheat.dat`, with folders and notes, as in Pico Cheat Menu.
+- **The look of Pico Launcher**: the menu, the status screen and the screens shown while saving or loading follow the
+  active theme of Pico Launcher (Material Design 3 colors, light or dark) and use its Noto Sans fonts.
 - No ROM is patched and Pico Loader does not need to be rebuilt.
 
 ## Controls
@@ -31,14 +33,13 @@ The game is paused while the menu is open. **L** and **R** switch between the tw
 
 | Button       | Action                                                                  |
 |--------------|-------------------------------------------------------------------------|
-| Up / Down    | Select a slot                                                           |
-| Left / Right | Choose between **Save** and **Load** (shown at the bottom left)         |
-| A            | Save or load. Loading, or saving over a used slot, asks for a second A  |
-| B            | Close the menu                                                          |
+| D-pad        | Select a slot (the 4 slots are cards in a 2x2 grid)                     |
+| A            | Open the actions of the slot: **Load**, **Save** and **Cancel**         |
+| Left / Right | Choose an action (inside the actions)                                   |
+| B            | Close the actions / close the menu                                      |
 
-Each slot shows the date of its save and its number. The newest one is green and marked "last". Below the slots, the
-selected slot shows its thumbnail, the full date and how long ago it was saved. The selected slot is also the one that
-the quick save and load combinations use.
+Each card shows the thumbnail of its save, the date and its number, and marks the newest save. The selected slot is
+also the one that the quick save and load combinations use.
 
 ### Cheats page
 
@@ -53,19 +54,19 @@ the quick save and load combinations use.
 
 The changes are applied when the menu is closed.
 
-### Colors while saving or loading
+### While saving or loading
 
-While a state is saved or loaded, both screens show a color:
+The bottom screen shows "Saving..." or "Loading...", then the result until the buttons are released:
 
-| Color   | Meaning                                                                                   |
-|---------|-------------------------------------------------------------------------------------------|
-| Blue    | Saving or loading                                                                         |
-| Green   | Done                                                                                      |
-| Yellow  | Done without the sound side of the game (this game has no hook for it); after loading, the music may not continue |
-| Cyan    | Done without the sound side: it did not answer in time                                    |
-| Orange  | Done without the sound side: it could not be written                                      |
-| Magenta | Not saved: the game was busy drawing 3D for a whole second. Try again                     |
-| Red     | Failed: the slot is empty or from another version, the SD card failed, or the game runs in DSi mode |
+| Screen                         | Meaning                                                                         |
+|--------------------------------|---------------------------------------------------------------------------------|
+| Saved / Loaded                 | Done                                                                            |
+| Saved / Loaded without the sound | Done without the sound side of the game (the arm7); after loading, the music may not continue |
+| Not saved                      | The game was busy drawing 3D for a whole second. Try again                      |
+| Could not save / Could not load | The SD card failed, the slot is empty or from another version, or the game runs in DSi mode |
+
+If these screens cannot be shown (for example when `_pico/ingamemenu/` cannot be written), both screens show a color
+instead: blue while saving or loading, then green (done), yellow (done without the sound side) or red (failed).
 
 ## Installation
 
@@ -81,11 +82,15 @@ The menu creates these files on the SD card:
   time the game starts.
 - `_pico/cheatmenu.bin`: the menu and the game's code while the menu is open.
 - `_pico/cheatmenu-hotkey.bin`: the combination of the menu, when it is changed.
+- `_pico/ingamemenu/vram.bin`: the part of the game's video memory that the menu and the save and load screens
+  borrow, while they are shown.
+- `_pico/ingamemenu/screens.bin`: the screens shown while saving or loading, drawn with the colors of the theme. They
+  are drawn again when the theme changes.
 
 ## Status screen
 
-While a game starts, the top screen shows the progress. Hold **Down** there to change the combination that opens the
-menu:
+While a game starts, the top screen shows the game, the progress and the combination of the menu. Hold **Down** there
+to change the combination that opens the menu:
 
 1. Release all buttons, then press the buttons to include. Each press adds or removes a button.
 2. Hold **Start alone for one second** to save. A short Start press adds or removes Start from the combination.
@@ -106,7 +111,10 @@ To turn the menu off for all games, create an empty file named `parasite-transpa
 - Settings of the 3D hardware that cannot be read (toon table, fog, edge colors) are not saved. Games set them up
   again, so loading a state in another scene may show wrong 3D colors until the scene changes.
 - A game that uses a timer with its own reload value may run that timer at a different speed after a load.
-- Games where Pico Loader has no hook for the cheat engine of the arm7 are saved without their sound side (yellow).
+- Games where Pico Loader has no hook for the cheat engine of the arm7 are saved without their sound side.
+- The menu shows its interface on the bottom screen with a 2D layer of the game. That layer's rotation and scaling
+  settings cannot be read, so a game that changes them once and never again may show that layer wrongly after the
+  menu closes (no such game is known yet).
 
 ## Tested games
 
@@ -143,12 +151,12 @@ The save states are in `source/savestates`:
 
 | Folder       | Part                                                                                                  |
 |--------------|-------------------------------------------------------------------------------------------------------|
-| `common`     | The format of the state file and the data shared between the parts (`SaveStates.h`)                   |
+| `common`     | The format of the state file, the data shared between the parts (`SaveStates.h`), and the drawing and fonts used by the menu, the status screen and the save and load screens (`gfx.h`) |
 | `resident`   | The arm9 side, part of the resident part: saves and loads memory, VRAM, registers and the thumbnail   |
 | `residentLite` | The resident part without save states, for games that run in DSi mode                               |
 | `resident7`  | The arm7 side: pauses the arm7 with its sound, saves and loads its memory, reads the clock            |
-| `menu`       | The Save States page of the menu                                                                      |
-| `parasite`   | Creates the state file of the game before it starts                                                   |
+| `menu`       | The interface of the menu (both pages) and its Save States page                                       |
+| `parasite`   | Creates the state file of the game, reads the theme of Pico Launcher and draws the save and load screens |
 | `installer`  | Connects the arm7 side to the cheat engine of Pico Loader                                             |
 
 The files of Pico Cheat Menu only call them at a few places, marked with `DSInGameMenu`.
@@ -161,13 +169,22 @@ The files of Pico Cheat Menu only call them at a few places, marked with `DSInGa
   version of it.
 - **[Pico Loader](https://github.com/LNH-team/pico-loader) and the DSpico by the LNH team**: Pico Cheat Menu is based
   on Pico Loader, and the arm7 side of the save states runs from its cheat engine.
+- **[Pico Launcher](https://github.com/LNH-team/pico-launcher) by the LNH team** (zlib): the look of the interface
+  follows it. Its themes give the colors, computed like Pico Launcher does, and its bitmap fonts (`data/fonts`) are
+  converted for the menu.
+- **[Material Color Utilities](https://github.com/material-foundation/material-color-utilities) by Google** (Apache
+  License 2.0), as included in Pico Launcher: computes the Material Design 3 colors of the theme
+  (`source/savestates/parasite/material`).
+- **[Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP)** (SIL Open Font License 1.1), the font of
+  Pico Launcher, see [source/licenses/OFL-NotoSansJP.txt](source/licenses/OFL-NotoSansJP.txt).
 - **[libtwl](https://github.com/Gericom/libtwl)** (submodule), **FatFs** by ChaN, the font of the libnds console,
   TLSF, mini-printf and newlib, see [source/licenses](source/licenses).
 - **[BlocksDS](https://blocksds.github.io/docs/)**: the toolchain, and libnds as a reference for the clock of the DS.
-- **Juan David Pernett**: the save states, their menu page, and the fixes for the boot on the DSi and for DS-only games
-  built with SDK 5.
+- **Juan David Pernett**: the save states, the interface of the menu, the status screen and the save and load screens,
+  and the fixes for the boot on the DSi and for DS-only games built with SDK 5.
 
 ## License
 
 zlib license, see [LICENSE.txt](LICENSE.txt). The changes to the files of Pico Cheat Menu are marked with
-`DSInGameMenu`.
+`DSInGameMenu`. Parts by others keep their own licenses: the Material Color Utilities (Apache License 2.0), the
+fonts (SIL Open Font License 1.1) and the libraries listed in [source/licenses](source/licenses).

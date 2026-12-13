@@ -59,7 +59,7 @@
 
 #define DISPCNT_FORCED_BLANK    (1 << 7)
 // Normal display mode, sprites on, 1D sprite tile mapping with a 32 byte boundary, OAM accessible during hblank.
-#define DISPCNT_MENU            ((1 << 23) | (1 << 16) | (1 << 12) | (1 << 4) | STATES_PAGE_DISPCNT) // DSInGameMenu
+#define DISPCNT_MENU            statesPage_getMenuDispcnt((1 << 23) | (1 << 16) | (1 << 12) | (1 << 4)) // DSInGameMenu
 
 #define OBJ_DISABLED            (1 << 9)
 #define OBJ_WIDE                (1 << 14) // attribute 0 shape and attribute 1 size of a 32x8 sprite
@@ -1421,6 +1421,8 @@ static void waitForLine(u32 line)
 // been displayed. Writing a row takes less than 8 lines.
 static void drawFrame(void)
 {
+    if (statesPage_drawFrame()) // DSInGameMenu: the menu on the canvas
+        return;
     drawBar();
     drawScrollbar();
     drawTextRow(1, FRONT_SPRITES);

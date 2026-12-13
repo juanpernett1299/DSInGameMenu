@@ -19,8 +19,8 @@
 extern "C" parasite_installer_header_t installer_header;
 extern "C" void installer_flush();
 
-// DSInGameMenu: 512 with the save states (rts_resident_t at 128).
-static_assert(sizeof(cheat_menu_resident_t) == 512, "Must match the header in resident/entry.s");
+// DSInGameMenu: 608 with the save states (rts_resident_t at 128).
+static_assert(sizeof(cheat_menu_resident_t) == 608, "Must match the header in resident/entry.s");
 static_assert(sizeof(parasite_installer_header_t) == 16, "Must match the header in installer/entry.s");
 
 /// @brief Adds delta to every word in [begin, end) that points into [oldStart, oldEnd).

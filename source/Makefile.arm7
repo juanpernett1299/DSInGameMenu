@@ -13,8 +13,9 @@ ARM_NONE_EABI_PATH	?= $(WONDERFUL_TOOLCHAIN)/toolchain/gcc-arm-none-eabi/bin/
 # Source code paths
 # -----------------
 
-SOURCEDIRS	:= arm7/source common
-INCLUDEDIRS	:= arm7/source common
+# DSInGameMenu: savestates/parasite has the colors of the menu (theme.cpp, with the Material color utilities).
+SOURCEDIRS	:= arm7/source common savestates/parasite
+INCLUDEDIRS	:= arm7/source common savestates/parasite
 BINDIRS		:= arm7/data
 
 # Defines passed to all files
