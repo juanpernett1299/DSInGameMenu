@@ -14,13 +14,50 @@
 #include "theme.h"
 #include "screens.h"
 
+#define NDS_HEADER_TWL_ARM7I_ROM_OFFSET     0x1D0 // nds_header_twl_t::arm7iRomOffset
+#define NDS_HEADER_TWL_TITLE_ID_OFFSET      0x230 // nds_header_twl_t::titleId
+
+/// @brief Whether the real Pico Loader will run the game in DSi mode, decided like it does (NdsLoader in Pico
+///        Loader): the console runs in DSi mode and the game supports it. An SDK game whose DSi parts are missing (a
+///        trimmed ROM: no title id, or its arm7i area only repeats the sector at 0x8000) runs in DS mode instead, as
+///        does a game whose DSi parts cannot be read.
+static inline bool saveStates_runsInDsiMode(const parasite_mailbox_t* box, const char* romPath, const u8* romHeader)
+{
+    auto header = (const nds_header_ntr_t*)romHeader;
+    if (!box->consoleDsiMode || !header->SupportsDsiMode())
+        return false;
+    bool homebrew = (header->makerCode[0] == 0 && header->makerCode[1] == 0) ||
+        (header->arm9AutoLoadDoneHookAddress == 0 && header->arm7AutoLoadDoneHookAddress == 0) ||
+        header->arm7LoadAddress >= 0x03000000;
+    if (homebrew)
+        return true;
+    FIL file;
+    if (f_open(&file, romPath, FA_READ) != FR_OK)
+        return false;
+    // The fields of the DSi part of the header are beyond the 512 bytes that the parasite reads.
+    alignas(4) static u8 sectors[2][512];
+    u64 titleId = 0;
+    u32 arm7iRomOffset = 0;
+    UINT read = 0;
+    bool valid =
+        f_lseek(&file, NDS_HEADER_TWL_TITLE_ID_OFFSET) == FR_OK && f_read(&file, &titleId, 8, &read) == FR_OK &&
+        read == 8 && titleId != 0 &&
+        f_lseek(&file, NDS_HEADER_TWL_ARM7I_ROM_OFFSET) == FR_OK &&
+        f_read(&file, &arm7iRomOffset, 4, &read) == FR_OK && read == 4 &&
+        f_lseek(&file, 0x8000) == FR_OK && f_read(&file, sectors[0], 512, &read) == FR_OK && read == 512 &&
+        f_lseek(&file, arm7iRomOffset) == FR_OK && f_read(&file, sectors[1], 512, &read) == FR_OK && read == 512 &&
+        memcmp(sectors[0], sectors[1], 512) != 0;
+    f_close(&file);
+    return valid;
+}
+
 /// @brief Whether the game gets the save states. They only work in DS mode, and in DSi mode the cheat list with them
-///        may not fit where Pico Loader places it: games that run in DSi mode get the resident part without them
-///        (residentLite), the arm7 part is left out and no state file is created. The menu then shows that save
-///        states are not available.
+///        may not fit where Pico Loader places it: games that run in DSi mode (gameDsiMode) get the resident part
+///        without them (residentLite), the arm7 part is left out and no state file is created. The menu then shows
+///        that save states are not available.
 static inline bool saveStates_isSupported(const parasite_mailbox_t* box)
 {
-    return !(box->consoleDsiMode && (box->romUnitCode & NDS_HEADER_UNIT_CODE_SUPPORTS_DSI_MODE));
+    return !box->gameDsiMode;
 }
 
 /// @brief Puts the colors of the theme of Pico Launcher in the mailbox, for the status screen. Needs the file system.

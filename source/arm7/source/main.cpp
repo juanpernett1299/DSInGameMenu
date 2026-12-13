@@ -559,7 +559,11 @@ extern "C" void loaderMain()
         alignas(4) u8 romHeader[512];
         bool headerRead = readRomHeader(romHeader);
         if (headerRead)
+        {
             box->romUnitCode = ((const nds_header_ntr_t*)romHeader)->unitCode;
+            // DSInGameMenu
+            box->gameDsiMode = saveStates_runsInDsiMode(box, gLoaderHeader.loadParams.romPath, romHeader);
+        }
         if (fileExists(PARASITE_TRANSPARENT_FLAG_PATH))
             box->error = PARASITE_ERROR_TRANSPARENT;
         else if (!headerRead)

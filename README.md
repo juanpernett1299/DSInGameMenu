@@ -104,9 +104,14 @@ To turn the menu off for all games, create an empty file named `parasite-transpa
 
 ## Limitations
 
-- Save states only work in DS mode. On a DSi, games with DSi features (for example Pokémon Black and White 2) start
-  in DSi mode: they get the cheat menu only, and the Save States page shows that save states are not available. In DSi
-  mode there may not be enough room for the save states where Pico Loader places the resident part.
+- Save states only work in DS mode. In DSi mode there may not be enough room for the save states where Pico Loader
+  places the resident part, so games in DSi mode get the cheat menu only, and the Save States page shows that save
+  states are not available. Which mode a game runs in depends on the console:
+  - **DS and DS Lite**: every game runs in DS mode, so every game should get save states (not tested yet).
+  - **DSi and 3DS**: the DSpico starts Pico Loader in DSi mode, and Pico Loader runs games with DSi features (for
+    example Pokémon Black and White 2) in DSi mode. Pico Loader has no setting to run a game in DS mode instead. A
+    trimmed ROM whose DSi parts were removed runs in DS mode (Pico Loader warns about it), and gets save states.
+  The status screen shows the mode before the game starts.
 - The sound restarts from the beginning of each sound that was playing, since its position cannot be read.
 - Settings of the 3D hardware that cannot be read (toon table, fog, edge colors) are not saved. Games set them up
   again, so loading a state in another scene may show wrong 3D colors until the scene changes.
@@ -180,8 +185,6 @@ The files of Pico Cheat Menu only call them at a few places, marked with `DSInGa
 - **[libtwl](https://github.com/Gericom/libtwl)** (submodule), **FatFs** by ChaN, the font of the libnds console,
   TLSF, mini-printf and newlib, see [source/licenses](source/licenses).
 - **[BlocksDS](https://blocksds.github.io/docs/)**: the toolchain, and libnds as a reference for the clock of the DS.
-- **Juan David Pernett**: the save states, the interface of the menu, the status screen and the save and load screens,
-  and the fixes for the boot on the DSi and for DS-only games built with SDK 5.
 
 ## License
 

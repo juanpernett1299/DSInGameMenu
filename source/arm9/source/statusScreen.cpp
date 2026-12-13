@@ -28,7 +28,6 @@
 #define REG_POWCNT              (*(vu16*)0x04000304)
 #define REG_DISPCNT_SUB         (*(vu32*)0x04001000)
 #define REG_MASTER_BRIGHT_SUB   (*(vu16*)0x0400106C)
-#define REG_SCFG_ROM            (*(vu16*)0x04004000)
 #define PALETTE_BG_SUB          ((vu16*)0x05000400)
 
 #define VRAMCNT_B_LCDC          0x80
@@ -354,8 +353,8 @@ static void drawStatus(const parasite_mailbox_t* box)
     // the arm9 part has decided, since it may still change.
     bool fatal = error != PARASITE_ERROR_NONE && step < PARASITE_STEP_CHEAT_MENU;
     bool showError = error != PARASITE_ERROR_NONE && step != PARASITE_STEP_CHEAT_MENU;
-    // Like the real Pico Loader: DSi mode if the console runs in DSi mode and the game supports it.
-    bool dsiMode = (REG_SCFG_ROM & 3) == 1 && (box->romUnitCode & NDS_HEADER_UNIT_CODE_SUPPORTS_DSI_MODE);
+    // Decided like the real Pico Loader does (see saveStates_runsInDsiMode).
+    bool dsiMode = box->gameDsiMode;
     bool done = step == PARASITE_STEP_DONE;
     drawHeader("DSInGameMenu", done ? (dsiMode ? "DSi mode" : "DS mode") : nullptr, color(RTS_MENU_COLOR_SELECTED),
         color(RTS_MENU_COLOR_ON_SELECTED));

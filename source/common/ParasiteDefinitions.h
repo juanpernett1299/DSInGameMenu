@@ -155,8 +155,12 @@ typedef struct
     volatile u32 hotkeyStatus;
 
     /// @brief DSInGameMenu: whether the console runs in DSi mode, set by the arm9 part before
-    ///        \see PARASITE_SYNC_CARD_TO_ARM7. Games that support DSi mode then run in DSi mode.
+    ///        \see PARASITE_SYNC_CARD_TO_ARM7.
     u32 consoleDsiMode;
+
+    /// @brief DSInGameMenu: whether the real Pico Loader will run the game in DSi mode (saveStates_runsInDsiMode), set
+    ///        by the arm7 part with \see romUnitCode.
+    u32 gameDsiMode;
 
     /// @brief DSInGameMenu: the colors of the theme of Pico Launcher for the status screen (RTS_MENU_COLOR_*, then the
     ///        error container and its text), valid once the arm7 part sets \see themeReady.
