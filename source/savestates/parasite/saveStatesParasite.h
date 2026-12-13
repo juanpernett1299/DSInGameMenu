@@ -7,7 +7,19 @@
 #include <string.h>
 #include "fat/ff.h"
 #include "CheatMenuDefinitions.h"
+#include "ParasiteDefinitions.h"
+#include "ndsHeader.h"
 #include "resident7_bin.h"
+#include "residentLite_bin.h"
+
+/// @brief Whether the game gets the save states. They only work in DS mode, and in DSi mode the cheat list with them
+///        may not fit where Pico Loader places it: games that run in DSi mode get the resident part without them
+///        (residentLite), the arm7 part is left out and no state file is created. The menu then shows that save
+///        states are not available.
+static inline bool saveStates_isSupported(const parasite_mailbox_t* box)
+{
+    return !(box->consoleDsiMode && (box->romUnitCode & NDS_HEADER_UNIT_CODE_SUPPORTS_DSI_MODE));
+}
 
 static inline u32 saveStates_align32(u32 value)
 {

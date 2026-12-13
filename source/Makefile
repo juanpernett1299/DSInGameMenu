@@ -18,6 +18,7 @@ blobs:
 	$(MAKE) -f Makefile.blob NAME=cheatMenu SOURCEDIR=menu
 	$(MAKE) -f Makefile.blob NAME=resident SOURCEDIR=resident EXTRADIR=savestates/resident
 	$(MAKE) -f Makefile.blob NAME=resident7 SOURCEDIR=savestates/resident7 BLOB_CPU=arm7tdmi BLOB_ARCH=-marm BLOB_BLX=
+	$(MAKE) -f Makefile.blob NAME=residentLite SOURCEDIR=savestates/residentLite
 	$(MAKE) -f Makefile.installer
 
 loader7: libraries blobs
@@ -33,5 +34,6 @@ clean:
 	$(MAKE) -f Makefile.blob NAME=cheatMenu SOURCEDIR=menu clean
 	$(MAKE) -f Makefile.blob NAME=resident SOURCEDIR=resident EXTRADIR=savestates/resident clean
 	$(MAKE) -f Makefile.blob NAME=resident7 SOURCEDIR=savestates/resident7 clean
+	$(MAKE) -f Makefile.blob NAME=residentLite SOURCEDIR=savestates/residentLite clean
 	$(MAKE) -f Makefile.installer clean
 	rm -rf build arm7/data arm9/data

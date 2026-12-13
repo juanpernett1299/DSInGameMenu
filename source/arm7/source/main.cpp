@@ -365,12 +365,16 @@ static cheat_menu_list_header_t* buildCheatList(const parasite_mailbox_t* box, u
     u32 driverSize = driverEnd > driver->driverStartAddress &&
         driverEnd - driver->driverStartAddress <= box->dldiDriverSize ? driverEnd - driver->driverStartAddress :
         box->dldiDriverSize;
-    auto blob = (const cheat_menu_resident_t*)resident_bin;
+    // DSInGameMenu: the resident part without the save states for games in DSi mode (see saveStates_isSupported).
+    bool saveStates = saveStates_isSupported(box);
+    const u8* residentBin = saveStates ? resident_bin : residentLite_bin;
+    u32 residentBinSize = saveStates ? resident_bin_size : residentLite_bin_size;
+    auto blob = (const cheat_menu_resident_t*)residentBin;
     u32 residentOffset = align32(sizeof(cheat_menu_list_header_t) + activeCheatsSize);
     u32 dldiOffset = align32(blob->totalSize);
     // DSInGameMenu: the arm7 part of the save states follows the DLDI driver.
     u32 arm7Offset = dldiOffset + align32(driverSize);
-    u32 residentSize = arm7Offset + saveStates_getArm7PartSize();
+    u32 residentSize = arm7Offset + (saveStates ? saveStates_getArm7PartSize() : 0);
     u32 length = residentOffset + residentSize;
     auto list = (cheat_menu_list_header_t*)reserve(length);
     if (!list)
@@ -395,13 +399,14 @@ static cheat_menu_list_header_t* buildCheatList(const parasite_mailbox_t* box, u
         list->numberOfCheats += launcherCheats->numberOfCheats;
     }
     u8* resident = (u8*)list + residentOffset;
-    memcpy(resident, resident_bin, resident_bin_size);
+    memcpy(resident, residentBin, residentBinSize); // DSInGameMenu
     auto header = (cheat_menu_resident_t*)resident;
     header->dldiOffset = dldiOffset;
     header->imageSectors = imageSize / CHEAT_MENU_SECTOR_SIZE;
     header->hotkey = box->hotkey;
     memcpy(resident + dldiOffset, driver, driverSize);
-    saveStates_addArm7Part(resident, arm7Offset); // DSInGameMenu
+    if (saveStates) // DSInGameMenu
+        saveStates_addArm7Part(resident, arm7Offset);
     return list;
 }
 
@@ -488,7 +493,8 @@ static u32 prepareCheatMenu(parasite_mailbox_t* box, const u8* romHeader)
     if (!writeMenuFile(image, imageSize, resident))
         return PARASITE_ERROR_MENU_FILE;
     // DSInGameMenu
-    saveStates_prepareFile(resident, gLoaderHeader.loadParams.romPath, sizeof(gLoaderHeader.loadParams.romPath));
+    if (saveStates_isSupported(box))
+        saveStates_prepareFile(resident, gLoaderHeader.loadParams.romPath, sizeof(gLoaderHeader.loadParams.romPath));
     box->cheatList = list;
     box->cheatCount = database.GetCheatCount();
     return PARASITE_ERROR_NONE;

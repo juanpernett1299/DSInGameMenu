@@ -58,6 +58,8 @@ extern "C" void loaderMain()
     // The arm7 part reads the sd card through the DS card slot. The data cache of the arm9 is off, so the arm9 sees
     // what the arm7 writes to the mailbox.
     REG_EXMEMCNT |= EXMEMCNT_CARD_ARM7;
+    // DSInGameMenu: like the status screen, SCFG_ROM reads 1 in DSi mode and 0 in DS mode.
+    box->consoleDsiMode = (*(vu16*)0x04004000 & 3) == 1;
     parasite_sendSync(PARASITE_SYNC_CARD_TO_ARM7);
 
     if (!box->passThrough)

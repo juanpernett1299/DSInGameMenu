@@ -153,6 +153,10 @@ typedef struct
     ///        (\see PARASITE_HOTKEY_IDLE).
     volatile u32 requestedHotkey;
     volatile u32 hotkeyStatus;
+
+    /// @brief DSInGameMenu: whether the console runs in DSi mode, set by the arm9 part before
+    ///        \see PARASITE_SYNC_CARD_TO_ARM7. Games that support DSi mode then run in DSi mode.
+    u32 consoleDsiMode;
 } parasite_mailbox_t;
 
 /// @brief Values of parasite_installer_header_t::status, which tell how far the installer got (for debugging).

@@ -100,7 +100,8 @@ To turn the menu off for all games, create an empty file named `parasite-transpa
 ## Limitations
 
 - Save states only work in DS mode. On a DSi, games with DSi features (for example Pokémon Black and White 2) start
-  in DSi mode, where the menu does not install.
+  in DSi mode: they get the cheat menu only, and the Save States page shows that save states are not available. In DSi
+  mode there may not be enough room for the save states where Pico Loader places the resident part.
 - The sound restarts from the beginning of each sound that was playing, since its position cannot be read.
 - Settings of the 3D hardware that cannot be read (toon table, fog, edge colors) are not saved. Games set them up
   again, so loading a state in another scene may show wrong 3D colors until the scene changes.
@@ -118,7 +119,7 @@ Tested on a DSi XL, in DS mode:
 | Dragon Ball: Origins 2              | ✅   | ✅   | 3D                                      |
 | Inazuma Eleven 3: The Ogre          | ✅   | ✅   | 3D                                      |
 | Digimon Story: Lost Evolution       | ✅   | ✅   | 2D                                      |
-| Pokémon White 2                     | ❌   | ❌   | Runs in DSi mode on a DSi               |
+| Pokémon White 2                     | —    | —    | DSi mode on a DSi: cheats only          |
 
 ## Building
 
@@ -144,6 +145,7 @@ The save states are in `source/savestates`:
 |--------------|-------------------------------------------------------------------------------------------------------|
 | `common`     | The format of the state file and the data shared between the parts (`SaveStates.h`)                   |
 | `resident`   | The arm9 side, part of the resident part: saves and loads memory, VRAM, registers and the thumbnail   |
+| `residentLite` | The resident part without save states, for games that run in DSi mode                               |
 | `resident7`  | The arm7 side: pauses the arm7 with its sound, saves and loads its memory, reads the clock            |
 | `menu`       | The Save States page of the menu                                                                      |
 | `parasite`   | Creates the state file of the game before it starts                                                   |
