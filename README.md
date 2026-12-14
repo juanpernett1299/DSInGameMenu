@@ -190,8 +190,17 @@ cd DSInGameMenu
 `build.sh` builds everything inside a [BlocksDS](https://blocksds.github.io/docs/) container and leaves only the
 `_pico` folder next to the script.
 
-GitHub Actions runs the same script on every push. Pushing a tag that starts with `v` (for example `v1.0.0`)
-publishes a release with the `_pico` folder and the licenses in a zip file.
+GitHub Actions runs the same script on every push. Pushing an annotated tag that starts with `v` publishes a release
+with the `_pico` folder and the licenses in a zip file. The message of the tag, without its first line, is the
+description of the release, followed by the list of changes that GitHub generates. Write it in a file, in Markdown:
+
+```bash
+git tag -a v1.1.0 --cleanup=verbatim -F notes.md
+git push origin v1.1.0
+```
+
+`notes.md` starts with a short title line (for example `DSInGameMenu v1.1.0`), then a blank line and the description.
+`--cleanup=verbatim` keeps the Markdown headings, which git removes otherwise.
 
 ## How it works
 

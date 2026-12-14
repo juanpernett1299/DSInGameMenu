@@ -62,9 +62,23 @@ jobs:
           (cd "package/$name" && zip -qr "../../$name.zip" .)
           echo "PACKAGE=$name" >> "$GITHUB_ENV"
 
+      # The description is the message of the annotated tag without its first line, followed by the notes that GitHub
+      # generates from the commits.
+      - name: Get the description from the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          object="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" -q 'select(.object.type == "tag") | .object.sha')"
+          : > notes.md
+          if [ -n "$object" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" -q .message |
+              sed '/^-----BEGIN PGP SIGNATURE-----$/,$d' | awk 'NR > 1 && (started || NF) { started = 1; print }' > notes.md
+          fi
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" "$PACKAGE.zip" --repo "$GITHUB_REPOSITORY" \
-            --title "DSInGameMenu $GITHUB_REF_NAME" --generate-notes --verify-tag
+            --title "DSInGameMenu $GITHUB_REF_NAME" --notes-file notes.md --generate-notes --verify-tag
