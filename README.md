@@ -35,7 +35,7 @@ the way the menu gets into the game and the whole cheat menu. See [Credits](#cre
 
 | Buttons                       | Action                                                       |
 |-------------------------------|--------------------------------------------------------------|
-| **L + R + Down + Select**     | Open the menu (the combination can be changed, see below)    |
+| **L + R + Start**             | Open the menu (the combination can be changed, see below)    |
 | **L + R + Up + Select**       | Save to the selected slot                                    |
 | **L + R + Right + Select**    | Load the selected slot                                       |
 
@@ -122,7 +122,7 @@ screen shows the logo. Hold **Down** there to change the combination that opens 
 3. After saving, press **A** to continue starting the game.
 
 To leave without saving, hold **B alone for two seconds**. Hold **B alone for five seconds** to restore the default
-**L + R + Down + Select**. Supported buttons are A, B, L, R, Start, Select and the D-pad.
+**L + R + Start**. Supported buttons are A, B, L, R, Start, Select and the D-pad.
 
 To turn the menu off for all games, create an empty file named `parasite-transparent` in `_pico/`.
 `_picoboot.nds`, the boot file of the DSpico, always starts without the menu.

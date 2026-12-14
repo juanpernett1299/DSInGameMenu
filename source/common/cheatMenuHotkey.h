@@ -18,8 +18,9 @@
 /// @brief All buttons that a combination may contain.
 #define CHEAT_MENU_KEY_MASK       0x3FFu
 
-/// @brief The combination used when none is saved, or when the saved one is invalid.
-#define CHEAT_MENU_DEFAULT_HOTKEY (CHEAT_MENU_KEY_L | CHEAT_MENU_KEY_R | CHEAT_MENU_KEY_DOWN | CHEAT_MENU_KEY_SELECT)
+/// @brief The combination used when none is saved, or when the saved one is invalid. DSInGameMenu: L + R + Start
+///        (Pico Cheat Menu used L + R + Down + Select).
+#define CHEAT_MENU_DEFAULT_HOTKEY (CHEAT_MENU_KEY_L | CHEAT_MENU_KEY_R | CHEAT_MENU_KEY_START)
 
 /// @brief Returns whether \p keys is a combination that can be pressed: at least one supported button, and neither
 ///        Up and Down nor Left and Right together, since the D-pad cannot press opposite directions at once.
