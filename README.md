@@ -14,6 +14,11 @@ off without restarting.
 DSInGameMenu is built on [Pico Cheat Menu](https://github.com/MattiaSt1/Pico-Cheat-Menu) by Esentasse, which provides
 the way the menu gets into the game and the whole cheat menu. See [Credits](#credits) for what comes from where.
 
+<p align="center">
+  <img src="docs/screenshots/save-states.png" width="384" alt="The Save States page of the menu: four slots, two with a thumbnail of Mario Kart DS">
+  <img src="docs/screenshots/cheats.png" width="384" alt="The Cheats page of the menu: a list of cheats and folders">
+</p>
+
 ## Features
 
 - **Save states** for games running in DS mode:
@@ -48,6 +53,10 @@ The game is paused while the menu is open. **L** and **R** switch between the tw
 Each card shows the thumbnail of its save, the date and its number, and marks the newest save. The selected slot is
 also the one that the quick save and load combinations use.
 
+<p align="center">
+  <img src="docs/screenshots/slot-actions.png" width="384" alt="The actions of a slot: Load, Save and Cancel">
+</p>
+
 ### Cheats page
 
 | Button       | Action                                                                   |
@@ -64,6 +73,11 @@ The changes are applied when the menu is closed.
 ### While saving or loading
 
 The bottom screen shows "Saving..." or "Loading...", then the result until the buttons are released:
+
+<p align="center">
+  <img src="docs/screenshots/saving.png" width="320" alt="The screen while saving: Saving... Do not turn off the console">
+  <img src="docs/screenshots/saved.png" width="320" alt="The screen after saving: Saved, the state is in its slot">
+</p>
 
 | Screen                         | Meaning                                                                         |
 |--------------------------------|---------------------------------------------------------------------------------|
@@ -96,9 +110,12 @@ The menu creates these files on the SD card:
 
 ## Status screen
 
+<p align="center">
+  <img src="docs/screenshots/status-screen.png" width="256" alt="The status screen: the game, the progress, the combination of the menu, and the logo on the bottom screen">
+</p>
+
 While a game starts, the top screen shows the game, the progress and the combination of the menu, and the bottom
-screen shows the logo. Hold **Down** there
-to change the combination that opens the menu:
+screen shows the logo. Hold **Down** there to change the combination that opens the menu:
 
 1. Release all buttons, then press the buttons to include. Each press adds or removes a button.
 2. Hold **Start alone for one second** to save. A short Start press adds or removes Start from the combination.
