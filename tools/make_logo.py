@@ -1,8 +1,7 @@
-"""Draws the DSInGameMenu logo: the vector masters in branding/ and the bitmaps of the console in
-source/savestates/common/logo.h.
+"""Draws the bitmaps of the DSInGameMenu logo for the console in source/savestates/common/logo.h.
 
 The logo is a D (as in DS) with a pause sign in its counter: the menu pauses the game. It is built from a rectangle,
-a half circle and two rounded bars, so the same geometry gives both the SVG files and the anti-aliased bitmaps.
+a half circle and two rounded bars.
 
 The large logo uses the master geometry (a 256x256 canvas). The small sizes of the console (14 and 18 pixels) use
 their own geometry, fitted to whole pixels, so that the bars stay sharp and the gaps between them stay open.
@@ -16,11 +15,7 @@ Usage: python3 -I tools/make_logo.py   (from the repository root; only the Pytho
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BRANDING = ROOT / "branding"
 OUTPUT = ROOT / "source" / "savestates" / "common" / "logo.h"
-
-COLOR = "#186B94"       # the primary color of the default theme (0xC9A3 in the console)
-COLOR_DARK = "#8FCBEC"  # for dark backgrounds
 
 # Master geometry, in a 256x256 canvas: the D and the bars of the pause sign (left, right, top, bottom).
 D_LEFT, D_TOP, D_BOTTOM, D_RADIUS = 40, 38, 218, 90
@@ -136,38 +131,6 @@ def write_header():
     OUTPUT.write_text("\n".join(parts), encoding="utf-8", newline="\n")
 
 
-def svg_path(left, top, bottom, stem_right, bars):
-    radius = (bottom - top) / 2
-
-    def n(v):
-        return f"{v:g}"
-    path = f"M{n(left)} {n(top)}H{n(stem_right)}A{n(radius)} {n(radius)} 0 0 1 {n(stem_right)} {n(bottom)}H{n(left)}Z"
-    for bar_left, bar_right, bar_top, bar_bottom in bars:
-        r = (bar_right - bar_left) / 2
-        center = (bar_left + bar_right) / 2
-        path += (f" M{n(center)} {n(bar_top)}A{n(r)} {n(r)} 0 0 0 {n(bar_left)} {n(bar_top + r)}"
-                 f"V{n(bar_bottom - r)}A{n(r)} {n(r)} 0 0 0 {n(bar_right)} {n(bar_bottom - r)}"
-                 f"V{n(bar_top + r)}A{n(r)} {n(r)} 0 0 0 {n(center)} {n(bar_top)}Z")
-    return path
-
-
-def svg(view, path, fill):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}"><title>DSInGameMenu</title>'
-            f'<path fill="{fill}" fill-rule="evenodd" d="{path}"/></svg>\n')
-
-
-def write_svgs():
-    BRANDING.mkdir(exist_ok=True)
-    master = svg_path(D_LEFT, D_TOP, D_BOTTOM, D_STEM_RIGHT, BARS)
-    for name, fill in [("logo", "#000"), ("logo-color", COLOR), ("logo-dark", COLOR_DARK), ("logo-white", "#fff")]:
-        (BRANDING / f"{name}.svg").write_text(svg("0 0 256 256", master, fill), encoding="utf-8", newline="\n")
-    # The small-size drawing (for favicons), with a margin of one pixel.
-    stem, bars = SMALL[18]
-    path = svg_path(1, 1, 19, stem + 1, [(l + 1, r + 1, t + 1, b + 1) for l, r, t, b in bars])
-    (BRANDING / "logo-small.svg").write_text(svg("0 0 20 20", path, "#000"), encoding="utf-8", newline="\n")
-
-
 if __name__ == "__main__":
-    write_svgs()
     write_header()
-    print(f"wrote {OUTPUT.relative_to(ROOT)} and the SVG files in {BRANDING.relative_to(ROOT)}")
+    print(f"wrote {OUTPUT.relative_to(ROOT)}")
