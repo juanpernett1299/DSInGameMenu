@@ -1,0 +1,70 @@
+# Builds DSInGameMenu with build.sh on every push and pull request. For a tag that starts with "v" (for example
+# v1.0.0), it also publishes a release with the _pico folder in a zip file.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository and libtwl
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Prepare the files for the SD card
+        run: |
+          set -euo pipefail
+          name="DSInGameMenu-${GITHUB_REF_NAME//\//-}"
+          if [ "$GITHUB_REF_TYPE" != tag ]; then name="DSInGameMenu-${GITHUB_SHA::7}"; fi
+          mkdir -p package
+          cp -r _pico package/_pico
+          printf '%s\n' "Put your own Pico Loader here: picoLoader7.bin and picoLoader9.bin (API version 3)." \
+            > package/_pico/loader/PUT_PICO_LOADER_HERE.txt
+          cp LICENSE.txt package/LICENSE.txt
+          cp -r source/licenses package/licenses
+          echo "PACKAGE=$name" >> "$GITHUB_ENV"
+
+      - name: Keep the package as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE }}
+          path: package/
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get the package
+        uses: actions/download-artifact@v4
+        with:
+          path: package
+
+      - name: Zip it
+        run: |
+          set -euo pipefail
+          name="$(ls package)"
+          (cd "package/$name" && zip -qr "../../$name.zip" .)
+          echo "PACKAGE=$name" >> "$GITHUB_ENV"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$PACKAGE.zip" --repo "$GITHUB_REPOSITORY" \
+            --title "DSInGameMenu $GITHUB_REF_NAME" --generate-notes --verify-tag

@@ -91,7 +91,8 @@ instead: blue while saving or loading, then green (done), yellow (done without t
 
 ## Installation
 
-1. Copy the `_pico` folder from the build to the root of the SD card.
+1. Download the zip of the latest release from the [Releases](../../releases) page (or [build it](#building)) and
+   copy its `_pico` folder to the root of the SD card.
 2. Put your own Pico Loader binaries (`picoLoader7.bin` and `picoLoader9.bin`) in `_pico/loader/`.
    The fork must support cheats passed by the launcher (API version 3).
 3. Put the other Pico Loader files (`aplist.bin`, `savelist.bin`, `patchlist.bin`) and, for cheats, your
@@ -163,6 +164,9 @@ Tested on a DSi XL, in DS mode:
 | Digimon Story: Lost Evolution       | ✅   | ✅   | 2D                                      |
 | Pokémon White 2                     | —    | —    | DSi mode on a DSi: cheats only          |
 
+Tested another game, or a DS, DS Lite or 3DS? Please tell how it went with a
+[compatibility report](../../issues/new?template=compatibility.yml).
+
 ## Roadmap
 
 What comes next, in no fixed order:
@@ -185,6 +189,9 @@ cd DSInGameMenu
 
 `build.sh` builds everything inside a [BlocksDS](https://blocksds.github.io/docs/) container and leaves only the
 `_pico` folder next to the script.
+
+GitHub Actions runs the same script on every push. Pushing a tag that starts with `v` (for example `v1.0.0`)
+publishes a release with the `_pico` folder and the licenses in a zip file.
 
 ## How it works
 

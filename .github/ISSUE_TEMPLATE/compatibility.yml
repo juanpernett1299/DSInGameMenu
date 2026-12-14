@@ -1,0 +1,93 @@
+name: Game compatibility
+description: Tell how save states and cheats work in a game, for the list of tested games.
+title: "[Compatibility] "
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! One report per game and console. Please do not share ROMs or links to them.
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      description: Name and region, for example "Mario Kart DS (USA)".
+    validations:
+      required: true
+  - type: input
+    id: game-code
+    attributes:
+      label: Game code
+      description: Optional. The 4-letter code of the game, for example AMCE, if you know it.
+  - type: dropdown
+    id: console
+    attributes:
+      label: Console
+      options:
+        - DS
+        - DS Lite
+        - DSi
+        - DSi XL
+        - 3DS / 2DS
+        - New 3DS / New 2DS
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode shown on the status screen
+      options:
+        - DS mode
+        - DSi mode
+        - I did not see it
+    validations:
+      required: true
+  - type: dropdown
+    id: save
+    attributes:
+      label: Save
+      options:
+        - Works
+        - Shows "Could not save"
+        - The game freezes
+        - Not available (DSi mode)
+        - Not tested
+    validations:
+      required: true
+  - type: dropdown
+    id: load
+    attributes:
+      label: Load
+      options:
+        - Works, the game continues where it was saved
+        - Works, with graphical glitches
+        - Works, with sound problems
+        - Shows "Could not load"
+        - The game freezes
+        - Not available (DSi mode)
+        - Not tested
+    validations:
+      required: true
+  - type: dropdown
+    id: cheats
+    attributes:
+      label: Cheat menu
+      options:
+        - Works
+        - Does not open
+        - Cheats do not work
+        - Not tested
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DSInGameMenu version
+      description: The release you used, for example v1.0.0, or "own build".
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Where in the game you saved and loaded (menu, 3D scene, battle...), anything that went wrong, and photos or videos if you have them.
