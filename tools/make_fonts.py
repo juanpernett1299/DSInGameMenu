@@ -5,7 +5,7 @@ that maps characters to glyphs. The menu only needs printable ASCII and Latin-1 
 which keeps the fonts small. The output has no pointers, so that the position-independent menu needs no absolute
 relocations: the arrays are reached with pc-relative addressing.
 
-Usage: python -I tools/make_fonts.py   (from the repository root; only the Python standard library is needed)
+Usage: python3 -I tools/make_fonts.py   (from the repository root; only the Python standard library is needed)
 """
 import pathlib
 import struct

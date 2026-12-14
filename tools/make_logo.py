@@ -11,7 +11,7 @@ The bitmaps have 4-bit coverage like the fonts (fonts.h): two pixels per byte, t
 big logo of the bottom screen is stored as 4-bit tiles of 8x8 pixels for a text background. The output has no
 pointers, so that it can be used by position-independent code.
 
-Usage: python -I tools/make_logo.py   (from the repository root; only the Python standard library is needed)
+Usage: python3 -I tools/make_logo.py   (from the repository root; only the Python standard library is needed)
 """
 import pathlib
 

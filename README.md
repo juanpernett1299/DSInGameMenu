@@ -161,14 +161,16 @@ Tested on a DSi XL, in DS mode:
 
 ## Building
 
-Requirements: Windows, [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and Git.
+Requirements: Linux (for example Ubuntu), [Docker Engine](https://docs.docker.com/engine/install/) and Git.
 
 ```bash
-git clone --recursive <url of this repository>
+git clone --recursive <url of this repository> DSInGameMenu
+cd DSInGameMenu
+./build.sh
 ```
 
-Then run `Build.bat`. It builds everything inside a [BlocksDS](https://blocksds.github.io/docs/) container and leaves
-only the `_pico` folder next to the script.
+`build.sh` builds everything inside a [BlocksDS](https://blocksds.github.io/docs/) container and leaves only the
+`_pico` folder next to the script.
 
 ## How it works
 
