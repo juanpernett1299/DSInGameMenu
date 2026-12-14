@@ -173,6 +173,7 @@ What comes next, in no fixed order:
   needs a much smaller resident part that loads the rest from the SD card, and saving the extra memory (16 MB, so about
   17 MB per state) and hardware of the DSi.
 - **More slots** per game, beyond the current 4.
+- **Return to Pico Launcher** from the menu, to pick another game without turning the console off.
 - **Testing on a DS and a DS Lite**, where every game runs in DS mode, and with more games.
 
 ## Building
