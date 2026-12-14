@@ -1,11 +1,9 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="branding/logo-dark.svg">
-    <img src="branding/logo-color.svg" width="112" alt="DSInGameMenu logo: a D with a pause sign">
+    <source media="(prefers-color-scheme: dark)" srcset="branding/banner-dark.png">
+    <img src="branding/banner.png" width="100%" alt="DSInGameMenu: the logo, a D with a pause sign, and the name">
   </picture>
 </p>
-
-# DSInGameMenu
 
 An in-game menu for [Pico Loader](https://github.com/LNH-team/pico-loader) on the DSpico, with **save states** and
 **cheats**. It pauses the game, so you can save the exact moment you are in, load it back later, or turn cheats on and
