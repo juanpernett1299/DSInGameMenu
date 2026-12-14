@@ -140,6 +140,8 @@ To turn the menu off for all games, create an empty file named `parasite-transpa
     trimmed ROM whose DSi parts were removed runs in DS mode (Pico Loader warns about it), and gets save states.
   The status screen shows the mode before the game starts.
 - The sound restarts from the beginning of each sound that was playing, since its position cannot be read.
+- Some minor graphical glitches may appear after loading a state or closing the menu. They usually go away when the
+  game changes scene.
 - Settings of the 3D hardware that cannot be read (toon table, fog, edge colors) are not saved. Games set them up
   again, so loading a state in another scene may show wrong 3D colors until the scene changes.
 - A game that uses a timer with its own reload value may run that timer at a different speed after a load.
