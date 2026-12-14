@@ -114,8 +114,10 @@ The menu creates these files on the SD card:
   <img src="docs/screenshots/status-screen.png" width="256" alt="The status screen: the game, the progress, the combination of the menu, and the logo on the bottom screen">
 </p>
 
-While a game starts, the top screen shows the game, the progress and the combination of the menu, and the bottom
-screen shows the logo. Hold **Down** there to change the combination that opens the menu:
+The status screen of Pico Cheat Menu has a new look, in the style of Pico Launcher, with the same information: while a
+game starts, the top screen shows the progress (the SD card, Pico Loader and the cheat menu with the number of cheats
+of the game) and the combination that opens the menu. It also shows the name of the game and whether it runs in DS or
+DSi mode. Hold **Down** there to change the combination that opens the menu:
 
 1. Release all buttons, then press the buttons to include. Each press adds or removes a button.
 2. Hold **Start alone for one second** to save. A short Start press adds or removes Start from the combination.
@@ -159,6 +161,16 @@ Tested on a DSi XL, in DS mode:
 | Digimon Story: Lost Evolution       | ✅   | ✅   | 2D                                      |
 | Pokémon White 2                     | —    | —    | DSi mode on a DSi: cheats only          |
 
+## Roadmap
+
+What comes next, in no fixed order:
+
+- **Save states in DSi mode**, for games with DSi features on a DSi or 3DS (such as Pokémon Black and White 2). This
+  needs a much smaller resident part that loads the rest from the SD card, and saving the extra memory (16 MB, so about
+  17 MB per state) and hardware of the DSi.
+- **More slots** per game, beyond the current 4.
+- **Testing on a DS and a DS Lite**, where every game runs in DS mode, and with more games.
+
 ## Building
 
 Requirements: Linux (for example Ubuntu), [Docker Engine](https://docs.docker.com/engine/install/) and Git.
@@ -192,14 +204,6 @@ The save states are in `source/savestates`:
 | `installer`  | Connects the arm7 side to the cheat engine of Pico Loader                                             |
 
 The files of Pico Cheat Menu only call them at a few places, marked with `DSInGameMenu`.
-
-## Logo
-
-The logo is a D, as in DS, with a pause sign in it: the menu pauses the game. On the console it takes the primary
-color of the theme; elsewhere its color is `#186B94`, the primary color of the default theme. [branding](branding) has
-it as SVG (black, white, in color, and for dark backgrounds), a version fitted to whole pixels for sizes under 24
-pixels (`logo-small.svg`) and an icon. `tools/make_logo.py` draws these files and the bitmaps of the console
-(`source/savestates/common/logo.h`) from the same geometry.
 
 ## Credits
 
