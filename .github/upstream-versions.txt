@@ -1,0 +1,10 @@
+# The versions of the projects that DSInGameMenu depends on, as last tested or reviewed: owner/repository, what to
+# follow (release: its latest release; commit: the latest commit of its default branch) and the version.
+# The workflow upstream.yml opens an issue when one of them has a newer version. After testing it, update the line.
+LNH-team/pico-loader release v1.7.1
+LNH-team/pico-launcher release v1.3.0
+LNH-team/dspico-firmware release v1.0.1
+LNH-team/dspico-bootloader release v1.0.0
+LNH-team/dspico-wrfuxxed release v1.0.0
+LNH-team/dspico-dldi release v1.0.1
+MattiaSt1/Pico-Cheat-Menu commit daa21e6

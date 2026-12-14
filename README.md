@@ -151,7 +151,7 @@ To turn the menu off for all games, create an empty file named `parasite-transpa
 
 ## Tested games
 
-Tested on a DSi XL, in DS mode:
+Tested on a DSi XL, in DS mode, with Pico Loader `b9f923e` (develop, after v1.7.1) and Pico Launcher 1.3.0:
 
 | Game                                | Save | Load | Notes                                   |
 |-------------------------------------|------|------|-----------------------------------------|
@@ -199,6 +199,10 @@ git push origin v1.1.0
 
 `notes.md` starts with a short title line (for example `DSInGameMenu v1.1.0`), then a blank line and the description.
 `--cleanup=verbatim` keeps the Markdown headings, which git removes otherwise.
+
+DSInGameMenu depends on how Pico Loader and Pico Launcher work inside, so a new version of them can break it.
+[`.github/upstream-versions.txt`](.github/upstream-versions.txt) lists the versions it was last tested with, and a
+weekly workflow opens an issue, with what to test, when one of these projects publishes a newer version.
 
 ## How it works
 

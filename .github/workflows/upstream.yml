@@ -1,0 +1,59 @@
+# Once a week, checks the projects in .github/upstream-versions.txt for newer versions and opens an issue for each new
+# one, with what to test on the console.
+name: Upstream versions
+
+on:
+  schedule:
+    - cron: '0 12 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Open an issue for each new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          gh label create upstream --repo "$GITHUB_REPOSITORY" --color C5DEF5 \
+            --description "A new version of a project that DSInGameMenu depends on" 2>/dev/null || true
+          while read -r repo kind known; do
+            case "$repo" in ''|'#'*) continue ;; esac
+            if [ "$kind" = release ]; then
+              current="$(gh api "repos/$repo/releases/latest" -q .tag_name)" || { echo "::warning::$repo: no release"; continue; }
+              link="https://github.com/$repo/releases/tag/$current"
+            else
+              current="$(gh api "repos/$repo/commits/HEAD" -q .sha | cut -c1-${#known})" || { echo "::warning::$repo: no commit"; continue; }
+              link="https://github.com/$repo/compare/$known...$current"
+            fi
+            if [ "$current" = "$known" ]; then
+              echo "$repo: $known, up to date"
+              continue
+            fi
+            title="New upstream version: $repo $current"
+            if gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "\"$title\" in:title" --json title -q '.[].title' |
+                grep -qxF "$title"; then
+              echo "$repo: $current, already reported"
+              continue
+            fi
+            body="$(printf '%s\n' \
+              "[$repo]($link) has a newer version: **$current** (tested or reviewed: $known)." \
+              "" \
+              "Read its notes, mainly for changes to the cheat list and the arm7 cheat engine, the choice between DS and DSi mode, the header of the loader, the handover between the processors and the theme files of Pico Launcher. Then test on the console:" \
+              "" \
+              "- [ ] It boots to Pico Launcher, and the status screen has the colors of the theme" \
+              "- [ ] The menu opens, and cheats turn on and off" \
+              "- [ ] Save and load in Mario Kart DS (3D, sound) and Digimon Story: Lost Evolution (2D)" \
+              "- [ ] A game in DSi mode (Pokémon White 2) boots with cheats only" \
+              "" \
+              "Then update its line in \`.github/upstream-versions.txt\` and the tested versions in the README, and close this issue.")"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label upstream --body "$body" &&
+              echo "$repo: $current, issue opened"
+          done < .github/upstream-versions.txt
